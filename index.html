@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Jogo de Cidade</title>
+<meta name="claude:search" content="Jogo de construir e administrar uma cidade, no estilo dos clássicos city builders. A pessoa abre ruas, marca zonas, cuida de energia, água, trânsito e orçamento, cumpre missões dos moradores e decide acontecimentos. Casas sobem até o nível 14 e viram arranha-céus, com obras em etapas e materiais feitos em fazendas, minas e metalúrgicas. Dá para comprar terrenos e crescer até o mar. Tem quatro estações do ano e sons da cidade. Visual isométrico realista, com dia e noite, sombras, trânsito e pedestres. Funciona no celular e no computador.">
+<meta name="theme-color" content="#262b31">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body class="vazio">
+<canvas id="mapa" aria-label="Mapa da cidade"></canvas><div id="lente"></div>
+
+<header id="topo">
+  <button id="placa" class="placa" title="Menu"><b id="nome"></b><small id="titulo"></small></button>
+  <div class="numeros">
+    <button class="dado" id="abrirOrcamento" title="Abrir orçamento"><span>Caixa</span><b id="dinheiro"></b><i id="saldo"></i></button>
+    <div class="dado"><span>Moradores</span><b id="pop"></b><i id="proximo"></i></div>
+    <div class="dado"><span>Satisfação</span><b id="feliz"></b><i id="desemprego"></i></div>
+    <button class="dado" id="verTransito" title="Mostrar o trânsito no mapa"><span>Trânsito</span><b id="transito"></b><i id="lotacao"></i></button>
+    <button class="dado" id="verRede" title="Mostrar quem tem energia e água"><span>Energia</span><b id="energia"></b><div class="medidor"><div id="mEnergia"></div></div></button>
+    <button class="dado" id="verRede2" title="Mostrar quem tem energia e água"><span>Água</span><b id="agua"></b><div class="medidor"><div id="mAgua"></div></div></button>
+  </div>
+  <div class="tempo">
+    <div class="relogio"><svg id="astro" viewBox="0 0 24 24" aria-hidden="true"></svg><div><b id="hora"></b><small id="data"></small></div></div>
+    <div id="velocidades">
+      <button data-v="0" title="Pausar (espaço)" aria-label="Pausar"><svg viewBox="0 0 16 16"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg></button>
+      <button data-v="1" title="Normal (1)" aria-label="Velocidade normal"><svg viewBox="0 0 16 16"><path d="M4 2l9 6-9 6z"/></svg></button>
+      <button data-v="2" title="Rápido (2)" aria-label="Velocidade rápida"><svg viewBox="0 0 16 16"><path d="M1 2l7 6-7 6zM8 2l7 6-7 6z"/></svg></button>
+      <button data-v="4" title="Muito rápido (3)" aria-label="Velocidade muito rápida"><svg viewBox="0 0 16 16"><path d="M0 2l5 6-5 6zM5 2l5 6-5 6zM10 2l5 6-5 6z"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<aside id="missoes"><button id="cabMissoes" aria-expanded="true"><svg viewBox="0 0 24 24"><path d="M6 21V4M6 5h11l-2.5 4L17 13H6"/></svg><span id="tituloMissoes">Missões</span><em id="contaMissoes"></em></button><div id="corpoMissoes"></div></aside>
+<aside id="ficha" class="cartao" hidden></aside>
+<div id="mensagens" aria-live="polite"></div>
+
+<div id="lado">
+  <button id="btCamadas" title="Ver mapas" aria-label="Ver mapas"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg></button>
+  <button id="btEstoque" title="Estoque de materiais" aria-label="Estoque de materiais"><svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9M7.5 5.5l9 5"/></svg></button>
+  <button id="som" title="Som" aria-label="Ligar ou desligar o som"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="ondas" d="M15.5 9a4 4 0 010 6M18.2 6.3a8 8 0 010 11.4"/><path class="mudo" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+  <button id="mais" title="Aproximar" aria-label="Aproximar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="menos" title="Afastar" aria-label="Afastar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button id="desfazer" title="Desfazer (Ctrl+Z)" aria-label="Desfazer a última obra" hidden><svg viewBox="0 0 24 24"><path d="M8 5L3 10l5 5M3 10h11a6 6 0 010 12h-3"/></svg></button>
+</div>
+<div id="camadas" class="cartao" hidden></div>
+<div id="legenda" class="cartao" hidden></div>
+<div id="etiqueta" hidden></div>
+
+<footer id="base">
+  <div id="acao" hidden><span id="acaoTexto"></span><button id="acaoSim" class="amarelo" hidden></button><button id="acaoNao">Fechar</button></div>
+  <nav id="abas"></nav>
+  <div id="fila">
+    <div id="demanda" title="Procura por novos prédios">
+      <span class="rotulo">Procura</span>
+      <div class="barras"><div><div class="barra"><i id="dRes"></i></div>Casas</div><div><div class="barra"><i id="dCom"></i></div>Lojas</div><div><div class="barra"><i id="dInd"></i></div>Fábricas</div></div>
+    </div>
+    <div id="ferramentas"></div>
+  </div>
+</footer>
+
+<dialog id="menu">
+  <canvas id="capa" width="960" height="420" aria-hidden="true"></canvas>
+  <div class="placa grande"><b>Jogo de Cidade</b><small>Você está no comando da prefeitura</small></div>
+  <form id="fundar">
+    <button type="button" id="continuar" class="principal" hidden></button>
+    <label>Nome da nova cidade<input id="campoNome" maxlength="18" value="Nova Esperança" autocomplete="off"></label>
+    <button type="submit" id="btFundar" class="principal">Fundar cidade</button>
+    <p id="avisoApagar" hidden>Fundar uma nova cidade apaga a que está salva.</p>
+  </form>
+</dialog>
+<dialog id="evento"></dialog>
+<dialog id="orcamento"></dialog>
+<dialog id="estoque"></dialog>
+<dialog id="falencia"></dialog>
+
+<script src="js/dados.js"></script>
+<script src="js/simulacao.js"></script>
+<script src="js/recursos.js"></script>
+<script src="js/missoes.js"></script>
+<script src="js/predios.js"></script>
+<script src="js/construcoes.js"></script>
+<script src="js/desenho.js"></script>
+<script src="js/sons.js"></script>
+<script src="js/interface.js"></script>
+</body>
+</html>
