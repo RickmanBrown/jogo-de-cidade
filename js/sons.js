@@ -7,6 +7,28 @@ function ruido(A) {
   if (!b) { b = A.createBuffer(1, A.sampleRate * 2, A.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ruidos.set(A, b); }
   return b;
 }
+// Chuva: chiado de fundo, milhares de respingos e pingos grossos que caem perto.
+// Fica pronta uma vez, em estéreo, com o fim emendado no começo, e aos poucos, para o jogo não engasgar
+async function gravarChuva(taxa, segundos) {
+  let folga = performance.now(); const respirar = async () => { if (performance.now() - folga > 6) { await new Promise(r => setTimeout(r, 12)); folga = performance.now(); } };
+  const n = Math.floor(taxa * segundos), emenda = Math.floor(taxa * 0.5), canais = [new Float32Array(n), new Float32Array(n)];
+  for (const d of canais) {
+    let b0 = 0, b1 = 0, b2 = 0, grave = 0, agudo = 0; const kg = 1 - Math.exp(-2 * Math.PI * 420 / taxa), ka = 1 - Math.exp(-2 * Math.PI * 9000 / taxa);
+    for (let i = 0; i < n + emenda; i++) {
+      if (i % 4000 === 0) await respirar();
+      const r = Math.random() * 2 - 1; b0 = 0.99765 * b0 + r * 0.099; b1 = 0.963 * b1 + r * 0.2965; b2 = 0.57 * b2 + r * 1.0527; // ruído rosa, mais macio que o branco
+      const v = (b0 + b1 + b2 + r * 1.5) * 0.046; grave += kg * (v - grave); agudo += ka * (v - grave - agudo); // tira o ronco e o chiado de rádio
+      if (i < emenda) d[i] = agudo * Math.sqrt(i / emenda); else if (i < n) d[i] = agudo; else d[i - n] += agudo * Math.sqrt(1 - (i - n) / emenda);
+    }
+  }
+  const pingo = (inicio, dura, f0, f1, forca, lado) => {
+    const m = Math.floor(dura * taxa); let fase = 0;
+    for (let i = 0; i < m; i++) { const q = i / m; fase += 2 * Math.PI * (f0 + (f1 - f0) * q) / taxa; const v = Math.sin(fase) * Math.exp(-5 * q) * Math.min(1, i / (taxa * 0.0006)) * forca, j = (inicio + i) % n; canais[0][j] += v * (1 - lado); canais[1][j] += v * lado; }
+  };
+  for (let k = 0; k < segundos * 420; k++) { if (k % 60 === 0) await respirar(); const f = 1800 + Math.random() * 5200; pingo(Math.floor(Math.random() * n), 0.002 + Math.random() * 0.006, f, f * 0.8, 0.012 + 0.09 * Math.random() ** 5, Math.random()); } // respingos no chão e nos telhados
+  for (let k = 0; k < segundos * 9; k++) { const f = 420 + Math.random() * 900; pingo(Math.floor(Math.random() * n), 0.02 + Math.random() * 0.035, f, f * (1.3 + Math.random() * 0.7), 0.03 + 0.07 * Math.random() ** 2, 0.15 + Math.random() * 0.7); } // pingos em poças: o tom sobe
+  return canais;
+}
 const entre = (a, b) => a + Math.random() * (b - a);
 // Volume que sobe rápido e some
 function envelope(A, saida, t, pico, ataque, dura) {
@@ -42,6 +64,11 @@ const RECEITAS = {
     r.start(t, Math.random()); o.start(t); r.stop(t + d + 0.05); o.stop(t + d + 0.05);
   },
   trem(A, s, t, v) { for (const [q, d] of [[0, 0.5], [0.62, 0.9]]) for (const f of [311, 370, 466]) nota(A, s, t + q, { f, ate: f * 0.985, tipo: 'sawtooth', dura: d, pico: 0.045 * v, ataque: 0.06 }); },
+  trovao(A, s, t, v) { // estalo do raio e o ronco que rola pelo céu
+    sopro(A, s, t, { f: 2200, ate: 300, tipo: 'lowpass', dura: 0.5, ataque: 0.01, pico: 0.5 * v * v });
+    nota(A, s, t, { f: 74, ate: 30, dura: 1.6, ataque: 0.03, pico: 0.5 * v }); let q = t + 0.12;
+    for (let k = 0; k < 5; k++) { sopro(A, s, q, { f: entre(260, 620), ate: 90, tipo: 'lowpass', dura: entre(1.1, 2), ataque: entre(0.08, 0.3), pico: (0.95 - k * 0.15) * v }); q += entre(0.3, 0.7); }
+  },
   buzina(A, s, t, v) { for (const q of [0, 0.2]) for (const f of [415, 523]) nota(A, s, t + q, { f, tipo: 'square', dura: q ? 0.2 : 0.13, pico: 0.06 * v, ataque: 0.01 }); },
   conversa(A, s, t, v) { // duas vozes se revezando, em língua nenhuma
     const vozes = Math.random() < 0.5 ? [118, 205] : [215, 178]; let q = t;
@@ -77,7 +104,7 @@ const Som = (() => {
     if (!A) {
       const Tipo = window.AudioContext || window.webkitAudioContext; if (!Tipo) return;
       A = new Tipo(); const c = A.createDynamicsCompressor(); mestre = A.createGain(); mestre.gain.value = 0.55; mestre.connect(c); c.connect(A.destination);
-      const r = A.createBufferSource(), f = A.createBiquadFilter(); chuva = A.createGain(); chuva.gain.value = 0; r.buffer = ruido(A); r.loop = true; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.4; r.connect(f); f.connect(chuva); chuva.connect(mestre); r.start();
+      chuva = A.createGain(); chuva.gain.value = 0; chuva.connect(mestre);
     }
     if (A.state !== 'running') A.resume().catch(() => {});
   }
@@ -93,7 +120,14 @@ const Som = (() => {
   function ambiente(cena) {
     if (!A || !ligado) return;
     const t = A.currentTime, vez = (nome, min, max) => { if (proximo[nome] === undefined) proximo[nome] = t + entre(min / 3, max / 2); if (t < proximo[nome]) return false; proximo[nome] = t + entre(min, max); return true; };
-    chuva.gain.setTargetAtTime(cena.chuva ? 0.09 : 0, t, 0.8);
+    if (cena.chuva && !chuva.pronta) { // duas camadas de tamanhos diferentes, para não se ouvir a repetição
+      chuva.pronta = true; gravarChuva(A.sampleRate, 7).then(([e, d]) => { const b = A.createBuffer(2, e.length, A.sampleRate); b.getChannelData(0).set(e); b.getChannelData(1).set(d);
+      for (const [vel, vol, onda] of [[1, 0.75, 0.071], [0.79, 0.6, 0.043]]) {
+        const r = A.createBufferSource(), g = A.createGain(), o = A.createOscillator(), og = A.createGain(); r.buffer = b; r.loop = true; r.playbackRate.value = vel; g.gain.value = vol;
+        o.frequency.value = onda; og.gain.value = vol * 0.28; o.connect(og); og.connect(g.gain); r.connect(g); g.connect(chuva); r.start(0, Math.random() * 6); o.start(); // o vento leva a chuva: ora mais forte, ora mais fraca
+      } });
+    }
+    chuva.gain.setTargetAtTime(cena.chuva ? 0.5 + 0.25 * limitar(cena.zoom / 1.6, 0, 1) : 0, t, cena.chuva ? 2 : 1.2);
     if (cena.parado) return;
     const perto = limitar(cena.zoom / 1.4, 0.25, 1), achar = l => { for (let k = 0; k < 12 && l.length; k++) { const x = cena.naTela(l[Math.floor(Math.random() * l.length)]); if (x !== null) return x; } return null; };
     if (vez('carro', 2.5, 6.5)) { const x = achar(cena.carros); if (x !== null) { tocar('carro', 0.42 * perto, x); if (Math.random() < 0.1) tocar('buzina', 0.7 * perto, x); } }

@@ -450,7 +450,9 @@ function passarDia(c, a = analisar(c)) {
   produzir(c, a); cuidarEntregas(c, a);
   c.humor *= 0.985;
   c.efeitos = c.efeitos.filter(e => e.ate > c.dia);
-  if (c.chuva <= c.dia && Math.random() < estacaoDe(c).chuva) c.chuva = c.dia + 16 + Math.floor(Math.random() * 20);
+  if (c.chuva <= c.dia && Math.random() < estacaoDe(c).chuva * 0.7) { // a chuva dura um dia inteiro
+    c.chuva = c.dia + PASSOS_DIA; avisar(numeroEstacao(c) === 3 ? 'Começou a nevar. A neve cai até amanhã, nesta mesma hora.' : 'Começou a chover. A chuva vai até amanhã, nesta mesma hora.', 'estacao');
+  }
   if ((c.dia + COMECO) % (PASSOS_DIA * DIAS_ESTACAO) === 0) avisar(estacaoDe(c).aviso, 'estacao');
   if ((c.dia + COMECO) % (PASSOS_DIA / FECHAMENTOS) === 0) fecharContas(c, a);
   const depois = analisar(c);

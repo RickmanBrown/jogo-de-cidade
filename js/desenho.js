@@ -494,12 +494,28 @@ function desenharCena(canvas, c, a, tempo, extra) {
     g.fillStyle = 'rgba(52,72,104,.11)'; g.fillRect(0, 0, L, A);
     if (!calmo) { g.strokeStyle = 'rgba(214,232,245,.5)'; g.lineWidth = 1.1; g.beginPath(); for (let k = 0; k < (toque ? 70 : 150); k++) { const x = (k * 137.5 + tempo * 130) % (L + 60) - 30, y = (k * 89.3 + tempo * (620 + k % 5 * 60)) % (A + 40) - 20; g.moveTo(x, y); g.lineTo(x + 3, y + 15); } g.stroke(); }
   }
+  if (extra.chuva && !camada && !calmo) relampago(g, L, A, tempo);
   if (extra.fogos > 0 && !calmo) for (let k = 0; k < 5; k++) {
     const t = (tempo * 0.7 + k * 0.21) % 1, s = Math.floor(tempo * 0.7 + k * 0.21) * 7 + k * 13, x = L * (0.15 + (s * 0.37) % 0.7), y = A * (0.16 + (s * 0.23) % 0.26);
     g.fillStyle = ['#ffd34d', '#ff6b6b', '#6bd5ff', '#b98bff', '#7ff09a'][s % 5]; g.globalAlpha = 1 - t;
     for (let q = 0; q < 26; q++) { const an = q / 26 * 6.28, r = (q % 2 ? 78 : 50) * Math.sqrt(t); g.beginPath(); g.arc(x + Math.cos(an) * r, y + Math.sin(an) * r + t * t * 34, 2.3, 0, 7); g.fill(); }
     g.globalAlpha = 1;
   }
+}
+
+// Raio: um clarão só, que some devagar, e às vezes o risco de luz descendo até a cidade
+let raio = null;
+const novoRaio = tempo => {
+  const x = 0.1 + Math.random() * 0.8, y = 0.35 + Math.random() * 0.35, risco = Math.random() < 0.65, pts = [[0, 0]], ramos = [];
+  for (let k = 1; k <= 11; k++) { pts.push([(k < 11 ? (Math.random() - 0.5) * 0.09 : 0) + (Math.random() - 0.5) * 0.02, k / 11]); if (k > 2 && k < 9 && Math.random() < 0.35) { const s = Math.random() < 0.5 ? -1 : 1, [a, b] = pts[k]; ramos.push([[a, b], [a + s * 0.05, b + 0.07], [a + s * 0.07, b + 0.15]]); } }
+  return raio = { tempo, x, y, risco, pts, ramos, forca: risco ? 1 : 0.6 };
+};
+function relampago(g, L, A, tempo) {
+  if (!raio) return; const q = tempo - raio.tempo; if (q < 0 || q > 0.9) { raio = null; return; }
+  const luz = q < 0.06 ? q / 0.06 : (1 - (q - 0.06) / 0.84) ** 2; g.fillStyle = `rgba(206,220,255,${0.3 * luz * raio.forca})`; g.fillRect(0, 0, L, A);
+  if (!raio.risco || q > 0.5) return;
+  const linha = l => { g.beginPath(); l.forEach(([a, b], k) => g[k ? 'lineTo' : 'moveTo']((raio.x + a) * L, b * raio.y * A)); g.stroke(); };
+  g.save(); g.globalAlpha = 1 - q / 0.5; g.lineJoin = 'round'; g.lineCap = 'round'; for (const [cor, w] of [['rgba(150,180,255,.35)', 11], ['rgba(200,218,255,.7)', 5], ['#ffffff', 2]]) { g.strokeStyle = cor; g.lineWidth = w; linha(raio.pts); g.lineWidth = w * 0.45; raio.ramos.forEach(linha); } g.restore();
 }
 
 // Pétalas na primavera, folhas no outono e neve no inverno

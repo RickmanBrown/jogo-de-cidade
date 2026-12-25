@@ -563,6 +563,14 @@ function mostrarHora(h) {
     : '<path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z" fill="#e8eeff"/>';
 }
 
+// Trovoada: primeiro o clarão, depois o trovão, que demora mais quando o raio cai longe
+let proximoRaio = 0;
+function trovejar(ms) {
+  if (!proximoRaio || ms - proximoRaio > 4000) { proximoRaio = ms + 2500 + Math.random() * 3000; return; }
+  if (ms < proximoRaio) return;
+  proximoRaio = ms + 9000 + Math.random() * 13000; const r = novoRaio(ms / 1000), longe = r.risco ? 0.25 + Math.random() * 0.6 : 1 + Math.random() * 1.6;
+  setTimeout(() => Som.tocar('trovao', r.risco ? 1.5 : 1, r.x * 2 - 1, 1), longe * 1000);
+}
 let anterior = 0, ultimoSom = 0;
 function quadro(ms) {
   requestAnimationFrame(quadro);
@@ -586,6 +594,7 @@ function quadro(ms) {
   if (numeroEstacao(cidade) !== estacao) { mudarEstacao(numeroEstacao(cidade)); chaoMudou = true; montarFerramentas(); minutoAntes = ''; }
   if (ferramenta === 'mover' && !cidade.cel[movendo]) escolher('ver');
   const hora = horaDe(cidade, acumulado); mostrarHora(hora);
+  if (cidade.chuva > cidade.dia && estacao !== 3 && !parado) trovejar(ms);
   if (ms - ultimoSom > 250) { ultimoSom = ms; Som.ambiente({ chuva: cidade.chuva > cidade.dia && estacao !== 3, noite: escuridao(hora), estacao, parado, zoom: camera.zoom, carros, gente, trens, naTela: k => naTela(k.i) }); }
   const extra = { camada: camadaAtual, selecao: ferramenta === 'mover' ? movendo : selecao, fracao: acumulado, regiao: selecao != null && !liberada(cidade, selecao) ? regiaoDe(selecao) : -1, hora, chuva: cidade.chuva > cidade.dia, fogos: fogosAte - ms }, et = $('etiqueta');
   if (selecao != null && cidade.cel[selecao]) { const r = raioDe(cidade.cel[selecao]); if (r) extra.raio = { x: selecao % TAM, y: Math.floor(selecao / TAM), r }; }

@@ -97,7 +97,7 @@ const EVENTOS = {
       { nome: 'Bancar uma festona', custo: 350, nota: 'Satisfação sobe bastante', faz: c => { humor(c, 10); c.fogos = true; return 'A festa foi um sucesso! Teve até fogos.'; } },
       { nome: 'Cobrar taxa das barracas', custo: -200, nota: 'Satisfação sobe um pouco', faz: c => { humor(c, 1); return 'A festa saiu, e as barracas pagaram a taxa.'; } },
       { nome: 'Não autorizar', nota: 'Satisfação cai', faz: c => { humor(c, -5); return 'Sem festa este ano. O povo reclamou.'; } }] },
-  enchente: { titulo: 'O rio está subindo', cor: 'agua', quando: c => pertoDoRio(c).length > 0, comeca: c => { c.chuva = c.dia + 50; },
+  enchente: { titulo: 'O rio está subindo', cor: 'agua', quando: c => pertoDoRio(c).length > 0, comeca: c => { c.chuva = c.dia + PASSOS_DIA; },
     texto: 'Choveu forte na serra e a água chega hoje à noite. Os prédios perto do rio correm risco.',
     opcoes: [
       { nome: 'Erguer barreiras', custo: 500, nota: 'Protege tudo', faz: c => { humor(c, 1); return 'As barreiras seguraram a água.'; } },
