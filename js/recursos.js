@@ -49,11 +49,12 @@ function ampliarCidade(c) {
 }
 
 // ---------- Materiais ----------
-const capacidade = c => 200 + 200 * contar(c, p => p.t === 'armazem' && !p.obra);
+const somaForca = (c, t) => c.cel.reduce((s, p) => s + (p && p.t === t && funciona(p) ? forca(p) : 0), 0);
+const capacidade = c => 200 + 200 * somaForca(c, 'armazem');
 const listaMaterial = m => Object.entries(m).map(([k, v]) => `${v} ${ITENS[k].nome.toLowerCase()}`).join(', ');
 function faltando(c, mat) { const f = {}; for (const k in mat) if (Math.floor(c.estoque[k]) < mat[k]) f[k] = mat[k] - Math.floor(c.estoque[k]); return Object.keys(f).length ? f : null; }
 const gastarMaterial = (c, mat, sinal = -1) => { for (const k in mat) c.estoque[k] = Math.max(0, c.estoque[k] + sinal * mat[k]); };
-const precoCompra = k => Math.round(ITENS[k].preco * 1.7), precoVenda = (c, k) => Math.round(ITENS[k].preco * (contar(c, p => p.t === 'portoCarga' && !p.obra) ? 0.9 : 0.6));
+const precoCompra = k => Math.round(ITENS[k].preco * 1.7), precoVenda = (c, k) => Math.round(ITENS[k].preco * (contar(c, p => p.t === 'portoCarga' && funciona(p)) ? 0.86 + 0.04 * somaForca(c, 'portoCarga') : 0.6));
 const custoFalta = f => Object.entries(f || {}).reduce((s, [k, v]) => s + precoCompra(k) * v, 0);
 function negociar(c, k, qtd) { // qtd positiva compra, negativa vende
   if (qtd > 0) { qtd = Math.min(qtd, Math.floor(capacidade(c) - c.estoque[k])); if (qtd <= 0) return 'O armazém está cheio'; if (c.dinheiro < qtd * precoCompra(k)) return 'Dinheiro insuficiente'; c.dinheiro -= qtd * precoCompra(k); }
@@ -66,14 +67,14 @@ const mercadoriasPorDia = a => 4 * Math.sqrt(a.vagasCom);
 function ritmo(c, a) {
   const r = {}; for (const k in ITENS) r[k] = 0;
   const f = Math.max(0.5, a.vagas ? a.empregados / a.vagas : 0);
-  for (const i of a.produtores) { const t = TIPOS[c.cel[i].t], [k, v] = t.faz; r[k] += v * f; for (const u in t.usa) r[u] -= t.usa[u] * v * f; }
+  for (const i of a.produtores) { const t = TIPOS[c.cel[i].t], k = t.faz[0], v = t.faz[1] * forca(c.cel[i]); r[k] += v * f; for (const u in t.usa) r[u] -= t.usa[u] * v * f; }
   r.mercadorias += mercadoriasPorDia(a) * f; r.alimentos -= a.pop * 0.02;
   return r;
 }
 function produzir(c, a) {
   const e = c.estoque, cap = capacidade(c), f = Math.max(0.5, a.vagas ? a.empregados / a.vagas : 0) / PASSOS_DIA;
   for (const i of a.produtores) {
-    const t = TIPOS[c.cel[i].t], [k, v] = t.faz; let q = Math.min(v * f, Math.max(0, cap - e[k]));
+    const t = TIPOS[c.cel[i].t], k = t.faz[0], v = t.faz[1] * forca(c.cel[i]); let q = Math.min(v * f, Math.max(0, cap - e[k]));
     for (const u in t.usa) q = Math.min(q, e[u] / t.usa[u]);
     if (q <= 0) continue;
     for (const u in t.usa) e[u] -= t.usa[u] * q; e[k] += q;
@@ -86,7 +87,7 @@ function produzir(c, a) {
 const ETAPAS = ['Preparando o terreno', 'Fundação', 'Estrutura', 'Acabamento'];
 const etapaDe = f => ETAPAS[f < 0.18 ? 0 : f < 0.36 ? 1 : f < 0.72 ? 2 : 3];
 const andamento = (c, p, fracao = 0) => limitar((c.dia + fracao - p.obra.ini) / (p.obra.fim - p.obra.ini), 0, 1);
-const pressa = c => 1 - 0.22 * Math.min(3, contar(c, p => p.t === 'canteiro' && !p.obra));
+const pressa = c => 1 - 0.22 * Math.min(3, somaForca(c, 'canteiro'));
 const novaObra = (c, passos, para) => ({ ini: c.dia, fim: c.dia + Math.max(4, Math.round(passos * pressa(c))), ...(para ? { para } : {}) });
 const passosDaObra = tipo => limitar(Math.round(6 + Math.sqrt(TIPOS[tipo].custo) / 2.5), 8, 60);
 let aoTerminar = () => {};
@@ -96,26 +97,30 @@ function concluir(c, i) { const p = c.cel[i], o = p.obra; delete p.obra; if (o.p
 const custoNivel = n => Math.round(25 * n ** 1.5 / 10) * 10;
 const materialNivel = n => MATERIAL_NIVEL[n] || {};
 function motivoEvoluir(c, a, i) {
-  const p = c.cel[i];
-  if (!p || !TIPOS[p.t].zona) return 'Só casas, lojas e fábricas sobem de nível';
+  const p = c.cel[i], t = p && TIPOS[p.t];
+  if (!p || p.t === 'trilho') return p ? 'Trilhos não têm níveis: aprimore a estação de trem' : 'Não há nada para aprimorar aqui';
+  if (t.via) { const v = proximaVia(p); return v ? impedimento(c, v, i % TAM, Math.floor(i / TAM)) || (c.dinheiro < custoDe(c, v, i) ? 'Dinheiro insuficiente' : null) : 'A via expressa já tem o máximo de pistas'; }
   if (p.obra) return 'Já está em obras';
-  if (!p.n) return 'Espere surgir um prédio aqui';
+  if (t.zona && !p.n) return 'Espere surgir um prédio aqui';
   if (p.fogo) return 'Apague o incêndio antes';
-  if (p.n >= NIVEL_MAX) return 'Já está no nível máximo';
-  if (!a.energia[i] || !a.agua[i]) return 'Precisa de energia e água';
-  const alvo = VALOR_DO_NIVEL(p.n + 1);
-  if (p.t !== 'ind' && a.valor[i] < alvo) return `O terreno precisa valer ${alvo}: faça praças e serviços por perto`;
-  if (c.dinheiro < custoNivel(p.n + 1)) return 'Dinheiro insuficiente';
-  const f = faltando(c, materialNivel(p.n + 1)); return f ? 'Falta material: ' + listaMaterial(f) : null;
+  if (p.n >= nivelMaximo(p)) return 'Já está no nível máximo';
+  if (t.zona) {
+    if (!a.energia[i] || !a.agua[i]) return 'Precisa de energia e água';
+    const alvo = VALOR_DO_NIVEL(p.n + 1);
+    if (p.t !== 'ind' && a.valor[i] < alvo) return `O terreno precisa valer ${alvo}: faça praças e serviços por perto`;
+  }
+  if (c.dinheiro < custoEvoluir(c, i)) return 'Dinheiro insuficiente';
+  const f = faltando(c, materialEvoluir(p)); return f ? 'Falta material: ' + listaMaterial(f) : null;
 }
 function evoluirLista(c, a, lista) {
   let feitos = 0, gasto = 0, motivo = null; const mat = {};
   for (const i of lista) {
-    if (!c.cel[i] || !TIPOS[c.cel[i].t].zona) continue;
+    const p = c.cel[i]; if (!p) continue;
     const m = motivoEvoluir(c, a, i); if (m) { motivo = m; continue; }
-    const n = c.cel[i].n + 1, usa = materialNivel(n); gastarMaterial(c, usa); for (const k in usa) mat[k] = (mat[k] || 0) + usa[k];
-    c.dinheiro -= custoNivel(n); gasto += custoNivel(n); feitos++;
-    c.cel[i] = { ...c.cel[i], obra: novaObra(c, 8 + n * 2.6, n) };
+    if (ehVia(p)) { const r = construir(c, proximaVia(p), [i]); feitos += r.feitos; gasto += r.gasto; continue; }
+    const n = p.n + 1, usa = materialEvoluir(p), custo = custoEvoluir(c, i); gastarMaterial(c, usa); for (const k in usa) mat[k] = (mat[k] || 0) + usa[k];
+    c.dinheiro -= custo; gasto += custo; feitos++;
+    c.cel[i] = { ...p, obra: esperarEntrega(c, i, usa, novaObra(c, TIPOS[p.t].zona ? 8 + n * 2.6 : passosDaObra(p.t) * (0.6 + 0.15 * n), n), 1) };
   }
   return { feitos, gasto, motivo, mat };
 }

@@ -5,7 +5,9 @@ const ehAgua = t => t === AGUA || t === MAR;
 const idx = (x, y) => y * TAM + x;
 const dentro = (x, y) => x >= 0 && y >= 0 && x < TAM && y < TAM;
 const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
-const ehVia = p => !!p && TIPOS[p.t].via > 0; // rua ou avenida
+const ehVia = p => !!p && TIPOS[p.t].via > 0; // rua, avenida ou via expressa
+const ehTrilho = p => !!p && (p.t === 'trilho' || !!p.tr); // tr = trilho cruzando uma rua
+const ehChao = p => ehVia(p) || (!!p && p.t === 'trilho'); // peças rentes ao chão, que não são prédios
 const LADOS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
 // Vizinhos de cada terreno, calculados uma vez só
@@ -55,7 +57,7 @@ function atualizarSalvo(c) {
   }
   if (c.cel.length < TAM * TAM) ampliarCidade(c);
   c.regioes ??= Array.from({ length: 16 }, (_, r) => [5, 6, 9, 10].includes(r)); c.estoque ??= { ...ESTOQUE_INICIAL };
-  c.humor ??= 0; c.efeitos ??= []; c.missoes ??= []; c.feitas ??= 0; c.evento ??= null; c.chuva ??= 0;
+  c.entregas ??= []; c.humor ??= 0; c.efeitos ??= []; c.missoes ??= []; c.feitas ??= 0; c.evento ??= null; c.chuva ??= 0;
   c.proxMissao ??= c.dia + 5; c.proxEvento ??= c.dia + 40;
   return c;
 }
@@ -84,17 +86,27 @@ function impedimento(c, tipo, x, y) {
   if (!dentro(x, y)) return 'Fora do mapa';
   const i = idx(x, y), t = TIPOS[tipo];
   if (!liberada(c, i)) return 'Compre este terreno primeiro: toque nele com a ferramenta Ver';
-  const alarga = tipo === 'avenida' && c.cel[i] && c.cel[i].t === 'rua';
-  if (c.cel[i] && !alarga) return 'Terreno ocupado';
+  const p = c.cel[i], cruza = p && ((t.trilho && ehVia(p) && !p.tr) || (t.via && p.t === 'trilho')), alarga = t.via && ehVia(p) && t.via > TIPOS[p.t].via;
+  if (p && !alarga && !cruza) return 'Terreno ocupado';
   if (t.aterra) return c.terreno[i] !== MAR ? 'O aterro só funciona no mar' : c.dinheiro < t.custo ? 'Dinheiro insuficiente' : null;
   if (t.noMar && c.terreno[i] !== MAR) return 'Só pode ficar dentro do mar';
-  if (ehAgua(c.terreno[i]) && !t.via && !t.noMar) return 'Não dá para construir na água';
+  if (ehAgua(c.terreno[i]) && !t.ponte && !t.noMar && !t.naAgua) return 'Não dá para construir na água';
+  const lugar = lugarErrado(c, t, i); if (lugar) return lugar;
   if (!liberado(c, tipo)) return `Precisa de ${t.libera} moradores`;
   if (t.unico && c.cel.some(p => p && p.t === tipo)) return 'Só pode haver um na cidade';
   if (t.beiraAgua && !LADOS.some(([a, b]) => dentro(x + a, y + b) && c.terreno[idx(x + a, y + b)] === AGUA)) return 'Precisa encostar no rio';
   if (t.beiraMar && !VIZINHOS[i].some(j => c.terreno[j] === MAR)) return 'Precisa encostar no mar';
   const falta = t.mat && faltando(c, t.mat); if (falta) return 'Falta material: ' + listaMaterial(falta) + '. Produza ou compre no Estoque';
   return null;
+}
+
+// Praias e píeres precisam de água por perto
+function lugarErrado(c, t, i) {
+  if (t.naAgua) return !ehAgua(c.terreno[i]) ? 'Só pode ficar sobre a água' : VIZINHOS[i].some(j => !ehAgua(c.terreno[j]) || (c.cel[j] && c.cel[j].t === 'pier')) ? null : 'Precisa começar encostado na terra';
+  if (!t.pertoAgua) return null;
+  const x = i % TAM, y = (i - x) / TAM, r = t.pertoAgua;
+  for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (Math.abs(a) + Math.abs(b) <= r && dentro(x + a, y + b) && ehAgua(c.terreno[idx(x + a, y + b)])) return null;
+  return `Precisa ficar a até ${r} quadros da água`;
 }
 
 // Constrói numa lista de índices. Devolve { feitos, gasto, motivo }.
@@ -109,8 +121,10 @@ function construir(c, tipo, lista) {
     c.dinheiro -= custo; gasto += custo; feitos++;
     if (c.terreno[i] === ARVORE) { c.terreno[i] = GRAMA; naturezaPronta = null; }
     gastarMaterial(c, mat);
-    c.cel[i] = { t: tipo, n: 0, v: Math.floor(Math.random() * COMBINACOES), fogo: 0 };
-    if (!TIPOS[tipo].via && !TIPOS[tipo].zona) c.cel[i].obra = novaObra(c, passosDaObra(tipo));
+    const antes = c.cel[i], t = TIPOS[tipo];
+    if (t.trilho && antes) { c.cel[i] = { ...antes, tr: 1 }; continue; } // o trilho cruza a rua
+    c.cel[i] = { t: tipo, n: 0, v: Math.floor(Math.random() * COMBINACOES), fogo: 0, ...(t.via && ehTrilho(antes) ? { tr: 1 } : {}) };
+    if (!t.via && !t.zona && !t.trilho) c.cel[i].obra = esperarEntrega(c, i, mat, novaObra(c, passosDaObra(tipo)), 3);
   }
   return { feitos, gasto, motivo, mat: feitos ? mat : {} };
 }
@@ -148,13 +162,15 @@ const custoMover = (c, i) => {
 };
 function impedimentoMover(c, de, para) {
   const p = c.cel[de];
-  if (!p || ehVia(p)) return 'Ruas não mudam de lugar';
+  if (!p || ehChao(p)) return 'Ruas e trilhos não mudam de lugar';
   if (p.fogo) return 'Apague o incêndio antes';
   if (p.obra) return 'Espere a obra terminar';
   if (!liberada(c, para)) return 'Compre este terreno primeiro';
   const x = para % TAM, y = Math.floor(para / TAM);
   if (para === de) return 'O prédio já está aqui';
   if (c.cel[para]) return 'Terreno ocupado';
+  const lugar = lugarErrado(c, TIPOS[p.t], para); if (lugar) return lugar;
+  if (TIPOS[p.t].naAgua) return null;
   if (TIPOS[p.t].noMar ? c.terreno[para] !== MAR : ehAgua(c.terreno[para])) return TIPOS[p.t].noMar ? 'Só pode ficar dentro do mar' : 'Não dá para construir na água';
   if (TIPOS[p.t].beiraMar && !VIZINHOS[para].some(j => c.terreno[j] === MAR)) return 'Precisa encostar no mar';
   if (TIPOS[p.t].beiraAgua && !VIZINHOS[idx(x, y)].some(j => c.terreno[j] === AGUA)) return 'Precisa encostar no rio';
@@ -216,7 +232,7 @@ function analisar(c) {
     fluxo: novo(), lotacao: novo(), atraso: novo(), semCaminho: new Uint8Array(N), transito: 0,
     poluicao: novo(), valor: novo(), feliz: novo(),
     pop: 0, vagasCom: 0, vagasInd: 0, felicidade: 50,
-    energiaTotal: 0, energiaUso: 0, aguaTotal: 0, aguaUso: 0, alegria: 0, turismo: 0, exporta: 0, produtores: [], obras: 0, conta: {}, comida: c.estoque.alimentos + c.estoque.peixe > 0.5,
+    energiaTotal: 0, energiaUso: 0, aguaTotal: 0, aguaUso: 0, alegria: 0, turismo: 0, exporta: 0, produtores: [], obras: 0, conta: {}, gastos: {}, trilhos: [], estacoes: [], linhas: [], comida: c.estoque.alimentos + c.estoque.peixe > 0.5,
   };
 
   // 1. Ruas conectadas formam uma rede
@@ -239,9 +255,12 @@ function analisar(c) {
   for (let i = 0; i < N; i++) {
     const p = c.cel[i];
     if (!p) continue;
-    if (p.obra) { a.obras++; if (!TIPOS[p.t].zona) continue; } // em obras ainda não funciona nem gasta
+    if (p.obra) { a.obras++; if (!funciona(p)) continue; } // em obras ainda não funciona nem gasta
     a.conta[p.t] = (a.conta[p.t] || 0) + 1;
-    if (ehVia(p)) continue;
+    const gasto = manutDe(p); if (gasto) a.gastos[TIPOS[p.t].grupo] = (a.gastos[TIPOS[p.t].grupo] || 0) + gasto;
+    if (ehTrilho(p)) { a.trilhos.push(i); if (p.tr) a.gastos.Vias += TIPOS.trilho.manut; }
+    if (ehChao(p)) continue;
+    if (p.t === 'estacaoTrem') a.estacoes.push(i);
     const x = i % TAM, y = (i - x) / TAM;
     let melhor = 99;
     for (let dy = -ALCANCE_RUA; dy <= ALCANCE_RUA; dy++) for (let dx = -ALCANCE_RUA; dx <= ALCANCE_RUA; dx++) {
@@ -253,9 +272,9 @@ function analisar(c) {
     if (TIPOS[p.t].noMar && maior >= 0) a.rede[i] = maior; // cabo submarino
     predios.push(i);
     const t = TIPOS[p.t], r = a.redes[a.rede[i]];
-    const gera = (t.energia || 0) * (p.t === 'solar' ? estacao.solar : 1);
-    if (r) { r.energia += gera; r.agua += t.agua || 0; }
-    a.energiaTotal += gera; a.aguaTotal += t.agua || 0;
+    const gera = (t.energia || 0) * (p.t === 'solar' ? estacao.solar : 1) * forca(p), fonte = (t.agua || 0) * forca(p);
+    if (r) { r.energia += gera; r.agua += fonte; }
+    a.energiaTotal += gera; a.aguaTotal += fonte;
   }
   const fe = fator(c, 'energia'), fa = fator(c, 'agua');
   for (const r of a.redes) { r.energia *= fe; r.agua *= fa; }
@@ -274,15 +293,18 @@ function analisar(c) {
     a.agua[i] = r.agua > 0 && r.usoA + folga <= r.agua ? 1 : 0;
   }
   // 4. Serviços e poluição
+  a.linhas = linhasDeTrem(c, a); const comTrem = new Set(a.linhas.flatMap(l => l.paradas.map(q => q.i))), cuidadas = novo(), verao = SAZONAL[numeroEstacao(c)];
+  for (const i of predios) { const p = c.cel[i], t = TIPOS[p.t]; if (t.seguro) atenderMais(cuidadas, i, raioDe(p), t.seguro * forca(p)); }
   for (const i of predios) {
     const p = c.cel[i], t = TIPOS[p.t], x = i % TAM, y = (i - x) / TAM;
     if (!t.zona && !t.energia && !t.agua && !p.fogo && (t.semRede || (a.energia[i] && a.agua[i]))) {
-      if (t.transporte && a.rede[i] >= 0) atender(a.onibus, x, y, t.raio, t.transporte);
-      if (t.cob) espalhar(a.cob[t.cob], x, y, t.raio, 1, false);
-      if (t.limpa) espalhar(a.poluicao, x, y, t.raio, -t.limpa, true);
-      a.alegria += t.alegra || 0; a.turismo += t.turismo || 0; a.exporta += t.exporta || 0; if (t.faz) a.produtores.push(i);
+      const f = forca(p), raio = raioDe(p), epoca = t.sazonal ? verao : 1;
+      if (t.transporte && a.rede[i] >= 0 && (p.t !== 'estacaoTrem' || comTrem.has(i))) atender(a.onibus, x, y, raio, t.transporte);
+      if (t.cob) espalhar(a.cob[t.cob], x, y, raio, 1 + 0.08 * p.n, false);
+      if (t.limpa) espalhar(a.poluicao, x, y, raio, -t.limpa * f, true);
+      a.alegria += (t.alegra || 0) * f * epoca; a.turismo += (t.turismo || 0) * f * epoca * (t.grupo === 'Praia' ? 1 + cuidadas[i] : 1); a.exporta += (t.exporta || 0) * f; if (t.faz) a.produtores.push(i);
     }
-    const polui = Array.isArray(t.polui) ? t.polui[p.n] : t.polui;
+    const polui = Array.isArray(t.polui) ? t.polui[p.n] : (t.polui || 0) * (1 + 0.2 * p.n);
     if (polui) espalhar(a.poluicao, x, y, 5, polui, true);
   }
   a.alegria = Math.min(26, a.alegria);
@@ -300,7 +322,7 @@ function analisar(c) {
     if (p.t === 'res') a.pop += MORADORES[p.n];
     if (p.t === 'com') a.vagasCom += VAGAS.com[p.n];
     if (p.t === 'ind') a.vagasInd += VAGAS.ind[p.n];
-    a.vagasInd += TIPOS[p.t].vagas || 0;
+    a.vagasInd += Math.round((TIPOS[p.t].vagas || 0) * forca(p));
   }
   a.trabalhadores = Math.round(a.pop * 0.6);
   a.vagas = a.vagasCom + a.vagasInd;
@@ -331,6 +353,7 @@ function analisar(c) {
     ind: limitar((a.pop * 0.42 + 14 - a.vagasInd) / (16 + a.pop * 0.07) - (c.impostos.ind - 9) * 0.09 + bonus(c, 'ind'), -1, 1),
   };
   a.orcamento = orcamento(c, a);
+  ultimaAnalise = { c, a };
   return a;
 }
 
@@ -396,12 +419,8 @@ function orcamento(c, a) {
     com: a.vagasCom * uso * IMPOSTO_POR_VAGA * c.impostos.com,
     ind: a.vagasInd * uso * IMPOSTO_POR_VAGA * c.impostos.ind,
     turismo: a.turismo * limitar(a.felicidade / 65, 0.4, 1.3),
-    exporta: a.exporta, gastos: {}, parcela: c.parcelas > 0 ? EMPRESTIMO.parcela * FECHAMENTOS : 0,
+    exporta: a.exporta, gastos: a.gastos, parcela: c.parcelas > 0 ? EMPRESTIMO.parcela * FECHAMENTOS : 0,
   };
-  for (const t in a.conta) {
-    const g = a.conta[t] * TIPOS[t].manut;
-    if (g) o.gastos[TIPOS[t].grupo] = (o.gastos[TIPOS[t].grupo] || 0) + g;
-  }
   o.receita = o.res + o.com + o.ind + o.turismo + o.exporta;
   o.despesa = Object.values(o.gastos).reduce((s, v) => s + v, 0) + o.parcela;
   o.saldo = o.receita - o.despesa;
@@ -416,11 +435,11 @@ function passarDia(c, a = analisar(c)) {
   c.dia++;
   for (let i = 0; i < c.cel.length; i++) {
     const p = c.cel[i];
-    if (!p || ehVia(p)) continue;
+    if (!p || ehChao(p)) continue;
     if (p.obra) { if (c.dia >= p.obra.fim) concluir(c, i); continue; }
     if (p.fogo) { queimar(c, a, i, p); continue; }
     if (TIPOS[p.t].zona) evoluir(c, a, i, p);
-    if (p.n > 0 && c.maiorPop > 100) {
+    if (p.n > 0 && TIPOS[p.t].zona && c.maiorPop > 100) {
       const risco = (p.t === 'ind' ? 0.0003 : 0.00012) * (a.cob.bombeiros[i] > 0 ? 0.3 : 1);
       if (Math.random() < risco) {
         p.fogo = 1;
@@ -428,7 +447,7 @@ function passarDia(c, a = analisar(c)) {
       }
     }
   }
-  produzir(c, a);
+  produzir(c, a); cuidarEntregas(c, a);
   c.humor *= 0.985;
   c.efeitos = c.efeitos.filter(e => e.ate > c.dia);
   if (c.chuva <= c.dia && Math.random() < estacaoDe(c).chuva) c.chuva = c.dia + 16 + Math.floor(Math.random() * 20);
@@ -480,7 +499,7 @@ function chamarBrigada(c, i) {
 function fecharContas(c, a) {
   c.dinheiro += a.orcamento.saldo / FECHAMENTOS;
   if (c.parcelas > 0 && --c.parcelas === 0) avisar('Empréstimo quitado!', 'bom');
-  if ((c.dia + COMECO) % PASSOS_DIA === 0 && a.transito >= 1.1) avisar('O trânsito está ruim. Veja o mapa de trânsito, abra avenidas ou coloque pontos de ônibus.', 'perigo');
+  if ((c.dia + COMECO) % PASSOS_DIA === 0 && a.transito >= 1.1) avisar('O trânsito está ruim. Veja o mapa de trânsito, aumente as pistas ou coloque ônibus, metrô e trem.', 'perigo');
   if (c.dinheiro < LIMITE_FALENCIA) c.falida = true;
   else if (c.dinheiro < 0) avisar('A prefeitura está no vermelho. Corte gastos ou ajuste os impostos.', 'perigo');
 }

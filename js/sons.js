@@ -41,6 +41,7 @@ const RECEITAS = {
     o.type = 'sawtooth'; o.frequency.setValueAtTime(base * 1.12, t); o.frequency.linearRampToValueAtTime(base * 0.86, t + d); og.gain.value = 0.22; const lp = A.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380; o.connect(lp); lp.connect(og); og.connect(g);
     r.start(t, Math.random()); o.start(t); r.stop(t + d + 0.05); o.stop(t + d + 0.05);
   },
+  trem(A, s, t, v) { for (const [q, d] of [[0, 0.5], [0.62, 0.9]]) for (const f of [311, 370, 466]) nota(A, s, t + q, { f, ate: f * 0.985, tipo: 'sawtooth', dura: d, pico: 0.045 * v, ataque: 0.06 }); },
   buzina(A, s, t, v) { for (const q of [0, 0.2]) for (const f of [415, 523]) nota(A, s, t + q, { f, tipo: 'square', dura: q ? 0.2 : 0.13, pico: 0.06 * v, ataque: 0.01 }); },
   conversa(A, s, t, v) { // duas vozes se revezando, em língua nenhuma
     const vozes = Math.random() < 0.5 ? [118, 205] : [215, 178]; let q = t;
@@ -96,6 +97,7 @@ const Som = (() => {
     if (cena.parado) return;
     const perto = limitar(cena.zoom / 1.4, 0.25, 1), achar = l => { for (let k = 0; k < 12 && l.length; k++) { const x = cena.naTela(l[Math.floor(Math.random() * l.length)]); if (x !== null) return x; } return null; };
     if (vez('carro', 2.5, 6.5)) { const x = achar(cena.carros); if (x !== null) { tocar('carro', 0.42 * perto, x); if (Math.random() < 0.1) tocar('buzina', 0.7 * perto, x); } }
+    if (cena.trens.length && vez('trem', 14, 30)) { const x = achar(cena.trens); if (x !== null) tocar('trem', 0.55 * perto, x); }
     if (vez('conversa', 5, 11)) { const x = achar(cena.gente); if (x !== null) tocar('conversa', 0.36 * perto * perto, x); }
     if (!cena.chuva && cena.noite < 0.3 && cena.estacao !== 3 && vez('passaro', cena.estacao === 0 ? 3 : 6, cena.estacao === 0 ? 7 : 14)) tocar('passaro', 0.5, entre(-0.8, 0.8));
     if (!cena.chuva && cena.noite > 0.7 && cena.estacao !== 3 && vez('grilo', 2, 5)) tocar('grilo', 0.6, entre(-0.8, 0.8));

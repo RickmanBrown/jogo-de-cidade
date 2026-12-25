@@ -562,8 +562,9 @@ const ALTURA = { metro: 42, hidreletrica: 34, reciclagem: 32, posto: 30, bibliot
 const alturaDe = p => TIPOS[p.t].zona ? alturaNivel(p.t, p.n) : ALTURA[p.t] || 0;
 
 // ---------- Ruas ----------
-function pintarRua(g, mascara, ponte, avenida) {
-  const calcada = '#b3afa5', asf = avenida ? '#43464a' : '#4c4f53', a = avenida ? 0.12 : 0.18, b = 1 - a, neve = estacao === 3;
+function pintarRua(g, mascara, ponte, tipo) {
+  const avenida = tipo === 'avenida', expressa = tipo === 'expressa';
+  const calcada = '#b3afa5', asf = expressa ? '#3d4045' : avenida ? '#43464a' : '#4c4f53', a = expressa ? 0.06 : avenida ? 0.12 : 0.18, b = 1 - a, neve = estacao === 3;
   if (ponte) { bloco(g, 0, 0, 1, 1, -5, 0, '#aaa69b', calcada); } else chao(g, -0.005, -0.005, 1.005, 1.005, neve ? '#c9cfd2' : calcada);
   const l = []; for (let k = 0; k <= 12; k++) l.push([P(k / 12, 0), P(k / 12, 1)], [P(0, k / 12), P(1, k / 12)]); traco(g, l, 'rgba(60,56,48,.17)', 0.35); // placas da calçada
   // guia e asfalto; bits na ordem de LADOS: +x, +y, -x, -y
@@ -584,6 +585,12 @@ function pintarRua(g, mascara, ponte, avenida) {
   const emX = [5, 1, 4].includes(mascara), emY = [10, 2, 8].includes(mascara);
   if (!emX && !emY) return;
   const faixa = (u0, v0, u1, v1, cor) => emX ? chao(g, u0, v0, u1, v1, cor) : chao(g, v0, u0, v1, u1, cor);
+  if (expressa) { // seis pistas com mureta no meio
+    for (const v of [0.1, 0.17, 0.235, 0.305, 0.37, 0.43, 0.545, 0.61, 0.68, 0.745, 0.815, 0.88]) faixa(0, v, 1, v + 0.03, 'rgba(18,19,21,.18)');
+    for (const v of [0.19, 0.325, 0.665, 0.8]) for (const u of [0.08, 0.41, 0.74]) faixa(u, v, u + 0.19, v + 0.014, tinta);
+    faixa(0, a + 0.012, 1, a + 0.024, tinta); faixa(0, b - 0.024, 1, b - 0.012, tinta); faixa(0, 0.455, 1, 0.467, '#d0a43a'); faixa(0, 0.533, 1, 0.545, '#d0a43a');
+    if (emX) bloco(g, 0, 0.485, 1, 0.515, 0, 3, '#c9c6bd'); else bloco(g, 0.485, 0, 0.515, 1, 0, 3, '#c9c6bd'); return;
+  }
   // marcas de pneu e um remendo
   for (const v of avenida ? [0.18, 0.31, 0.65, 0.78] : [0.26, 0.4, 0.58, 0.72]) faixa(0, v, 1, v + 0.045, 'rgba(18,19,21,.2)');
   if (!avenida) faixa(0.62, 0.22, 0.84, 0.34, 'rgba(24,25,28,.26)');
@@ -659,17 +666,17 @@ function pintarTerreno(g, tipo) { // lote de terra batida, com estacas e a cor d
   for (const [a, b] of c) { poli(g, [[a - 0.7, b], [a + 0.7, b], [a + 0.7, b - 6], [a - 0.7, b - 6]], '#d8c39a'); poli(g, [[a - 0.9, b - 6], [a + 0.9, b - 6], [a + 0.9, b - 4.2], [a - 0.9, b - 4.2]], COR_ZONA[tipo]); }
 }
 function mudarEstacao(n) { estacao = n; cache.clear(); pesoCache = 0; }
-const variante = (tipo, n, v) => { const z = TIPOS[tipo].zona; return !z || !n ? 0 : tipo === 'ind' ? v % 3 : tipo === 'com' ? v % (n < 5 ? 3 : 6) : v % (n < 5 ? 9 : 18); };
-const sombraPredio = (tipo, n, v) => { const w = variante(tipo, n, v); return imagemSombra(tipo + n + w, g => PINTURA[tipo](g, n, w)); };
+const variante = (tipo, n, v) => { const z = TIPOS[tipo].zona; return tipo === 'praia' ? v % 6 : !z || !n ? 0 : tipo === 'ind' ? v % 3 : tipo === 'com' ? v % (n < 5 ? 3 : 6) : v % (n < 5 ? 9 : 18); };
+const sombraPredio = (tipo, n, v) => { const w = variante(tipo, n, v); return imagemSombra(tipo + (TIPOS[tipo].zona ? n : 0) + w, g => PINTURA[tipo](g, n, w)); };
 const imagemPredio = (tipo, n, v, noite) => {
   const z = TIPOS[tipo].zona, w = variante(tipo, n, v);
-  return imagem(tipo + n + w, z && !n ? g => pintarTerreno(g, tipo) : comSombra(g => PINTURA[tipo](g, n, w)), noite, z && n > 7 ? ALTO_SPR : SPR);
+  return imagem(tipo + n + w, z && !n ? g => pintarTerreno(g, tipo) : comSombra(g => { PINTURA[tipo](g, n, w); if (!z && n) enfeitar(g, tipo, n); }), noite, z && n > 7 ? ALTO_SPR : SPR);
 };
 function miniatura(canvas, tipo) {
   const g = canvas.getContext('2d'), n = TIPOS[tipo].zona ? (tipo === 'ind' ? 5 : 1) : 0, v = tipo === 'com' ? 1 : 0;
-  const alto = TIPOS[tipo].via ? 14 : tipo === 'ind' ? 56 : Math.max(26, TIPOS[tipo].zona ? 30 : ALTURA[tipo]);
+  const alto = TIPOS[tipo].via || tipo === 'trilho' ? 14 : tipo === 'ind' ? 56 : Math.max(26, TIPOS[tipo].zona ? 30 : ALTURA[tipo]);
   const e = Math.min(canvas.width / 68, canvas.height / (alto + 22));
-  const img = TIPOS[tipo].via ? imagem(tipo + 5, q => pintarRua(q, 5, false, tipo === 'avenida')) : imagemPredio(tipo, n, v);
+  const img = TIPOS[tipo].via ? imagem(tipo + 5, q => pintarRua(q, 5, false, tipo)) : imagemPredio(tipo, n, v);
   g.drawImage(img, canvas.width / 2 - img.d.cx * e, canvas.height - 18 * e - img.d.cy * e, img.d.l * e, img.d.a * e);
   if (tipo === 'roda') { g.save(); g.translate(canvas.width / 2, canvas.height - 18 * e); g.scale(e, e); rodaGigante(g, 0.3, 0); g.restore(); }
   if (tipo === 'eolica' || tipo === 'eolicaMar') { g.save(); g.translate(canvas.width / 2, canvas.height - 18 * e); g.scale(e, e); pas(g, 0.4); g.restore(); }

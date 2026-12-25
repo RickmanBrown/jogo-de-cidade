@@ -1,6 +1,6 @@
 # Jogo de Cidade
 
-Construa e administre a sua cidade: ruas, casas que viram arranha-céus, fazendas, metalúrgicas, porto e mar.
+Construa e administre a sua cidade: ruas, casas que viram arranha-céus, fazendas, metalúrgicas, trens, parques, praia e mar.
 
 **Jogar:** https://rickmanbrown.github.io/jogo-de-cidade/
 

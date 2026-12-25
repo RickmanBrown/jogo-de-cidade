@@ -9,7 +9,8 @@ const primeiro = (tipo, quem, texto, premio) => ({
   quando: (c, a) => liberado(c, tipo) && !a.conta[tipo], alvo: () => 1, valor: (c, a) => a.conta[tipo] || 0,
 });
 const atracoes = a => Object.keys(a.conta).filter(t => TIPOS[t].turismo).length;
-const maisAlto = c => c.cel.reduce((m, p) => p && p.n > m ? p.n : m, 0);
+const melhoradas = c => contar(c, p => !TIPOS[p.t].zona && !ehChao(p) && p.n > 0);
+const maisAlto = c => c.cel.reduce((m, p) => p && TIPOS[p.t].zona && p.n > m ? p.n : m, 0);
 const MISSOES = {
   escola: primeiro('escola', 'Dona Cida, mãe de três', 'Construa a primeira escola', 900),
   policia: primeiro('policia', 'Associação de bairro', 'Construa uma delegacia de polícia', 800),
@@ -19,6 +20,14 @@ const MISSOES = {
   biblioteca: primeiro('biblioteca', 'Clube de leitura', 'Construa uma biblioteca', 600),
   prefeitura: primeiro('prefeitura', 'Câmara de vereadores', 'Construa a sede da prefeitura', 2200),
   reciclagem: primeiro('reciclagem', 'Cooperativa de catadores', 'Construa um centro de reciclagem', 1500),
+  trem: { quem: 'Ferroviários aposentados', texto: () => 'Ligue duas estações de trem com trilhos', premio: 2200, dias: 4, ver: 'estacaoTrem',
+    quando: (c, a) => liberado(c, 'estacaoTrem') && !a.linhas.length, alvo: () => 1, valor: (c, a) => a.linhas.length },
+  praia: { quem: 'Vendedores de coco', texto: n => `Tenha ${n} quadros de praia`, premio: 900, dias: 3, ver: 'praia',
+    quando: (c, a) => (a.conta.praia || 0) < 20, alvo: (c, a) => (a.conta.praia || 0) + 6, valor: (c, a) => a.conta.praia || 0 },
+  melhorias: { quem: 'Conselho da cidade', texto: n => `Tenha ${n} obras da prefeitura no nível 2 ou mais`, premio: 1200, dias: 3, ver: 'evoluir',
+    quando: () => true, alvo: c => melhoradas(c) + 3, valor: c => melhoradas(c) },
+  pistas: { quem: 'Motoristas de aplicativo', texto: () => 'Acabe com o engarrafamento', premio: 2000, dias: 3, ver: 'avenida',
+    quando: (c, a) => a.transito >= 1, alvo: () => 1, valor: (c, a) => a.transito < 0.8 ? 1 : 0 },
   metro: primeiro('metro', 'Quem mora longe', 'Construa uma estação de metrô', 2500),
   turismo: { quem: 'Secretaria de Turismo', texto: n => `Tenha ${n} atrações turísticas`, premio: 2500, dias: 4, ver: 'museu',
     quando: (c, a) => c.maiorPop > 900 && atracoes(a) < 7, alvo: (c, a) => atracoes(a) + 1, valor: (c, a) => atracoes(a) },

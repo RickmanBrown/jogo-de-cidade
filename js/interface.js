@@ -57,7 +57,7 @@ const ICONES = {
   demolir: '<svg viewBox="0 0 24 24"><path d="M3 17h11v3H3zM5 17v-6h6l2 6M11 11l4-7 4 3M19 7v8l-3 3h6l-3-3"/></svg>',
 };
 function montarFerramentas() {
-  const nomeAba = { 'Energia e água': 'Energia' }, grupos = { Ações: [['ver', 'Ver', toque ? '' : 'Esc'], ['evoluir', 'Evoluir', 'nível +1'], ['demolir', 'Demolir', toque ? '' : 'tecla B']] };
+  const nomeAba = { 'Energia e água': 'Energia' }, grupos = { Ações: [['ver', 'Ver', toque ? '' : 'Esc'], ['evoluir', 'Aprimorar', 'nível +1'], ['demolir', 'Demolir', toque ? '' : 'tecla B']] };
   for (const t in TIPOS) (grupos[TIPOS[t].grupo] ||= []).push([t, TIPOS[t].nome]);
   const rolagem = $('ferramentas').scrollLeft;
   $('abas').innerHTML = Object.keys(grupos).slice(1).map(g => `<button data-g="${g}" class="${g === abaAtual ? 'ativo' : ''}">${nomeAba[g] || g}</button>`).join('');
@@ -69,7 +69,7 @@ function montarFerramentas() {
     for (const [t, nome, nota] of grupos[g]) {
       const b = document.createElement('button'), tipo = TIPOS[t], preso = tipo && !liberado(cidade, t);
       b.className = 'ferramenta' + (preso ? ' presa' : '') + (t === ferramenta ? ' ativo' : ''); b.dataset.t = t;
-      b.title = t === 'evoluir' ? 'Clique ou arraste sobre os prédios para subir um nível.' : tipo ? `${tipo.desc}${tipo.mat ? ` Material: ${listaMaterial(tipo.mat)}.` : ''}${tipo.manut >= 1 ? ` Manutenção: ${reais(tipo.manut)} por dia.` : ''}` : '';
+      b.title = t === 'evoluir' ? 'Clique ou arraste sobre prédios, praças, usinas ou ruas para subir um nível.' : tipo ? `${tipo.desc}${tipo.mat ? ` Material: ${listaMaterial(tipo.mat)}.` : ''}${tipo.manut >= 1 ? ` Manutenção: ${reais(tipo.manut)} por dia.` : ''}` : '';
       if (tipo) { const cv = document.createElement('canvas'); cv.width = 150; cv.height = 132; miniatura(cv, t); b.append(cv); } else b.innerHTML = ICONES[t];
       b.append(nome);
       const s = document.createElement('small');
@@ -101,7 +101,7 @@ function escolher(t) {
 // O modo 'mover' leva um prédio pronto para outro terreno.
 let movendo = null, certeza = null;
 const tipoAtual = () => ferramenta === 'mover' ? cidade.cel[movendo].t : ferramenta;
-const custoAqui = i => ferramenta === 'evoluir' ? custoNivel(cidade.cel[i].n + 1) : ferramenta === 'demolir' ? custoDemolir(cidade, i) : ferramenta === 'mover' ? custoMover(cidade, movendo) : custoDe(cidade, ferramenta, i);
+const custoAqui = i => ferramenta === 'evoluir' ? custoEvoluir(cidade, i) : ferramenta === 'demolir' ? custoDemolir(cidade, i) : ferramenta === 'mover' ? custoMover(cidade, movendo) : custoDe(cidade, ferramenta, i);
 const motivoAqui = i => ferramenta === 'evoluir' ? motivoEvoluir(cidade, dados, i) : ferramenta === 'mover' ? impedimentoMover(cidade, movendo, i) : impedimento(cidade, ferramenta, i % TAM, Math.floor(i / TAM));
 // Lado da tela onde está um terreno (-1 a 1), ou null se está fora da vista
 function naTela(i) {
@@ -119,7 +119,7 @@ function mostrarAcao() {
   $('acaoSim').hidden = !pendente;
   if (pendente) { $('acaoTexto').textContent = muda ? nomePredio(cidade.cel[movendo]) : t.nome; $('acaoSim').textContent = `${muda ? 'Mudar' : 'Construir'} por ${reais(custoAqui(pendente[0]))}${!muda && t.mat ? ' + ' + listaMaterial(t.mat) : ''}`; }
   else if (muda) $('acaoTexto').textContent = 'Toque no novo terreno';
-  else $('acaoTexto').textContent = ferramenta === 'evoluir' ? 'Toque ou arraste sobre os prédios que vão subir de nível' : ferramenta === 'demolir' ? 'Arraste sobre o que quer demolir' : t.modo ? `${t.nome}: arraste um dedo. Dois dedos movem o mapa` : `${t.nome}: toque onde quer construir`;
+  else $('acaoTexto').textContent = ferramenta === 'evoluir' ? 'Toque ou arraste sobre prédios, praças, usinas ou ruas' : ferramenta === 'demolir' ? 'Arraste sobre o que quer demolir' : t.modo ? `${t.nome}: arraste um dedo. Dois dedos movem o mapa` : `${t.nome}: toque onde quer construir`;
 }
 $('acaoSim').onclick = () => { const l = pendente; pendente = null; if (l) obra(l); mostrarAcao(); };
 $('acaoNao').onclick = () => { if (pendente) { pendente = null; mostrarAcao(); } else escolher('ver'); };
@@ -138,6 +138,8 @@ function alcance() {
     else { faixa(y0, y1, y => l.push(idx(x0, y))); if (x0 !== x1) faixa(x0, x1, x => x !== x0 && l.push(idx(x, y1))); }
   } else if (modo === 'area') faixa(y0, y1, y => faixa(x0, x1, x => l.push(idx(x, y))));
   else l.push(idx(x1, y1));
+  // Ao aprimorar uma área com prédios, as ruas ficam de fora; só ruas, ganham pistas
+  if (ferramenta === 'evoluir') { const obras = l.filter(i => cidade.cel[i] && !ehChao(cidade.cel[i])); if (obras.length) return obras; }
   return l;
 }
 const podeNoTerreno = i => ferramenta === 'demolir' ? custoDemolir(cidade, i) > 0 : !motivoAqui(i);
@@ -147,13 +149,13 @@ function obra(lista) {
   const usada = ferramenta, mudando = usada === 'mover', antes = (mudando ? [movendo, lista[0]] : lista).map(i => [i, cidade.cel[i], cidade.terreno[i]]), alvo = cidade;
   const r = mudando ? mover(cidade, movendo, lista[0]) : usada === 'evoluir' ? evoluirLista(cidade, dados, lista.slice().sort((p, q) => dados.valor[q] - dados.valor[p])) : usada === 'demolir' ? demolir(cidade, lista) : construir(cidade, ferramenta, lista);
   if (r.motivo && (!r.feitos || r.motivo === 'Dinheiro insuficiente')) mostrar(r.motivo + '.', 'perigo');
-  if (!r.feitos && usada === 'evoluir' && !r.motivo) mostrar('Arraste sobre casas, lojas ou fábricas.');
-  if (r.feitos && usada === 'evoluir') mostrar(`${r.feitos} ${r.feitos > 1 ? 'obras começaram' : 'obra começou'}.`, 'bom');
+  if (!r.feitos && usada === 'evoluir' && !r.motivo) mostrar('Arraste sobre prédios, praças, usinas ou ruas.');
+  if (r.feitos && usada === 'evoluir') mostrar(ehVia(cidade.cel[lista[0]]) ? `${r.feitos} ${r.feitos > 1 ? 'quadros de rua ganharam' : 'quadro de rua ganhou'} mais pistas.` : `${r.feitos} ${r.feitos > 1 ? 'obras começaram' : 'obra começou'}.`, 'bom');
   if (r.feitos) {
     const mudou = antes.filter(([i, p, t]) => cidade.cel[i] !== p || cidade.terreno[i] !== t);
     feitasAntes.push({ alvo, mudou, mat: r.mat, gasto: r.gasto, quando: Date.now() }); if (feitasAntes.length > 10) feitasAntes.shift();
     const lado = naTela(lista[lista.length - 1]) || 0, t = TIPOS[usada];
-    Som.tocar(mudando ? 'mudar' : usada === 'evoluir' ? 'obra' : usada === 'demolir' ? 'demolir' : t.via ? 'rua' : t.zona ? 'zona' : 'obra', 0.9, lado);
+    Som.tocar(mudando ? 'mudar' : usada === 'evoluir' ? 'obra' : usada === 'demolir' ? 'demolir' : t.via || t.trilho ? 'rua' : t.zona ? 'zona' : 'obra', 0.9, lado);
     if (mudando) { escolher('ver'); selecao = lista[0]; }
     chaoMudou = true; dados = analisar(cidade); atualizar(); salvar();
   }
@@ -206,7 +208,7 @@ function soltar(e) {
   if (arrasto.tipo === 'obra' && !cancelado) { mouse = posicao(e); const l = alcance(); arrasto = null;
     // Tocar num prédio pronto com uma ferramenta na mão abre o cartão dele
     const pronto = l.length === 1 && (TIPOS[ferramenta] || ferramenta === 'evoluir') && cidade.cel[l[0]];
-    if (pronto && !podeNoTerreno(l[0]) && !(ehVia(pronto) && TIPOS[ferramenta] && TIPOS[ferramenta].via)) { escolher('ver'); selecao = l[0]; mostrarFicha(); }
+    if (pronto && !podeNoTerreno(l[0]) && !(ehChao(pronto) && TIPOS[ferramenta] && (TIPOS[ferramenta].via || TIPOS[ferramenta].trilho))) { escolher('ver'); selecao = l[0]; mostrarFicha(); }
     else
     // No toque, prédio avulso pede confirmação: o dedo cobre o terreno
     if (e.pointerType === 'touch' && (ferramenta === 'mover' || (TIPOS[ferramenta] && !TIPOS[ferramenta].modo))) { pendente = l.length && podeNoTerreno(l[0]) ? l : null; if (!pendente && l.length) mostrar(motivoAqui(l[0]) + '.', 'perigo'); mostrarAcao(); }
@@ -330,7 +332,7 @@ function mostrarMissoes() {
   let html, titulo = 'Missões', conta = c.missoes.length;
   if (c.maiorPop < 60) {
     const lista = [
-      ['Abra uma rua: escolha Rua e arraste no mapa', n('rua') + n('avenida') >= 5],
+      ['Abra uma rua: escolha Rua e arraste no mapa', n('rua') + n('avenida') + n('expressa') >= 5],
       ['Coloque uma turbina eólica perto da rua', a.redes.some(r => r.energia > 0)],
       ["Coloque uma caixa d'água perto da rua", a.redes.some(r => r.agua > 0)],
       ['Marque uma zona residencial ao lado da rua', n('res') > 0],
@@ -380,42 +382,56 @@ function mostrarFicha() {
   let titulo = ['Gramado', 'Água doce', 'Bosque', 'Mar'][cidade.terreno[i]], desc = '', dica = '';
   if (p) {
     const t = TIPOS[p.t]; titulo = t.zona ? nomePredio(p) : t.via && ehAgua(cidade.terreno[i]) ? 'Ponte' : t.nome; desc = descricaoPredio(p);
-    if (t.zona && p.n) linhas.push(['Nível', `${p.n} de ${NIVEL_MAX}`]);
-    if (p.obra) linhas.push(['Obra', etapaDe(andamento(cidade, p))], ['Fica pronta em', tempoDeObra(p)]);
+    const f = forca(p), epoca = t.sazonal ? SAZONAL[numeroEstacao(cidade)] : 1, cheio = v => num(v * f);
+    if (t.zona && p.n) linhas.push(['Nível', `${p.n} de ${NIVEL_MAX}`]); else if (!t.zona && !ehChao(p) && !(p.obra && !p.obra.para)) linhas.push(['Nível', `${p.n + 1} de ${NIVEL_OBRA_MAX}`]);
+    if (p.obra) linhas.push(['Obra', esperando(cidade, p) ? `Esperando o ${p.obra.trem ? 'trem' : 'caminhão'}` : etapaDe(andamento(cidade, p))], ...(esperando(cidade, p) ? [['Material chega em', emHoras(p.obra.ini)]] : []), ['Fica pronta em', tempoDeObra(p)]);
     if (p.t === 'res') { linhas.push(['Moradores', MORADORES[p.n]]); if (p.n) linhas.push(['Satisfação', num(a.feliz[i]) + '%'], ['Ida ao trabalho', a.semCaminho[i] ? 'Sem caminho' : a.vagas ? nomeTransito(a.atraso[i]) : 'Sem empregos'], ['Transporte', a.onibus[i] < 0.5 ? 'Metrô' : a.onibus[i] < 1 ? 'Ônibus' : 'Só carro']); }
-    if (t.via) linhas.push(['Movimento por dia', `${num(a.fluxo[i])} de ${t.via}`], ['Trânsito', nomeTransito(a.lotacao[i])]);
+    if (t.via) linhas.push(['Pistas', `${t.pistas} (${t.pistas / 2} por sentido)`], ['Movimento por dia', `${num(a.fluxo[i])} de ${t.via} pessoas`], ['Trânsito', nomeTransito(a.lotacao[i])], ...(p.tr ? [['Cruzamento', 'Linha de trem']] : []));
+    if (p.t === 'estacaoTrem' && !p.obra) { const l = a.linhas.find(l => l.paradas.some(q => q.i === i)); linhas.push(['Linha', l ? `${l.paradas.length} estações` : 'Sem ligação']); }
     if (VAGAS[p.t]) linhas.push(['Vagas de emprego', VAGAS[p.t][p.n]]);
-    if (t.vagas) linhas.push(['Vagas de emprego', t.vagas]);
-    if (t.faz) { linhas.push(['Fabrica por dia', `${t.faz[1]} ${ITENS[t.faz[0]].nome.toLowerCase()}`]); if (t.usa) linhas.push(['Gasta por dia', Object.entries(t.usa).map(([k, v]) => `${num(v * t.faz[1])} ${ITENS[k].nome.toLowerCase()}`).join(', ')]); }
+    if (t.vagas) linhas.push(['Vagas de emprego', cheio(t.vagas)]);
+    if (t.faz) { linhas.push(['Fabrica por dia', `${cheio(t.faz[1])} ${ITENS[t.faz[0]].nome.toLowerCase()}`]); if (t.usa) linhas.push(['Gasta por dia', Object.entries(t.usa).map(([k, v]) => `${cheio(v * t.faz[1])} ${ITENS[k].nome.toLowerCase()}`).join(', ')]); }
     if (p.t === 'com' && p.n) linhas.push(['Fabrica', 'Mercadorias']);
-    if (t.exporta) linhas.push(['Vende por dia', reais(t.exporta)]);
-    if (t.energia) linhas.push(['Gera energia', t.energia]); if (t.agua) linhas.push(['Fornece água', t.agua]);
-    if (!t.energia && !t.agua && !t.via && !t.semRede) linhas.push(['Tem energia', sim(a.energia[i])], ['Tem água', sim(a.agua[i])]);
-    if (t.alegra) linhas.push(['Satisfação da cidade', '+' + t.alegra]); if (t.turismo) linhas.push(['Turismo por dia', reais(t.turismo)]);
-    if (t.manut) linhas.push(['Manutenção por dia', 'R$ ' + t.manut.toLocaleString('pt-BR', { minimumFractionDigits: t.manut % 1 ? 2 : 0 })]);
+    if (t.exporta) linhas.push(['Vende por dia', reais(t.exporta * f)]);
+    if (t.energia) linhas.push(['Gera energia', cheio(t.energia)]); if (t.agua) linhas.push(['Fornece água', cheio(t.agua)]);
+    if (t.guarda) linhas.push(['Guarda a mais', cheio(t.guarda) + ' de cada']); if (raioDe(p)) linhas.push(['Alcance', raioDe(p) + ' quadros']);
+    if (!t.energia && !t.agua && !ehChao(p) && !t.semRede && (t.zona || funciona(p))) linhas.push(['Tem energia', sim(a.energia[i])], ['Tem água', sim(a.agua[i])]);
+    if (t.alegra) linhas.push(['Satisfação da cidade', '+' + (t.alegra * f * epoca).toLocaleString('pt-BR', { maximumFractionDigits: 1 })]); if (t.turismo) linhas.push(['Turismo por dia', reais(t.turismo * f * epoca) + (t.sazonal ? ` (${estacaoDe(cidade).nome.toLowerCase()})` : '')]);
+    if (t.manut) linhas.push(['Manutenção por dia', reais(manutDe(p))]);
     dica = p.fogo ? 'Está pegando fogo! Sem bombeiros por perto, o prédio será destruído.' : conselho(i, p, a);
   }
   if (!ehAgua(cidade.terreno[i])) linhas.push(['Valor do terreno', num(a.valor[i])], ['Poluição', num(a.poluicao[i])]);
-  const html = `<button class="x" id="fecharFicha" aria-label="Fechar">×</button><h2>${titulo}</h2>${desc ? `<p>${desc}</p>` : ''}${p && p.obra ? `<div class="trilho obra"><div style="width:${andamento(cidade, p) * 100}%"></div></div>` : ''}${quadroNivel(i, p)}${acoesObra(i, p)}<dl>${linhas.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${dica ? `<p class="dica">${dica}</p>` : ''}${p && p.fogo ? `<button class="principal" id="brigada">Chamar brigada vizinha (${reais(CUSTO_BRIGADA)})</button>` : ''}`;
+  const html = `<button class="x" id="fecharFicha" aria-label="Fechar">×</button><h2>${titulo}</h2>${desc ? `<p>${desc}</p>` : ''}${p && p.obra ? `<div class="trilho obra"><div style="width:${andamento(cidade, p) * 100}%"></div></div>` : ''}${quadroNivel(i, p)}${acoesObra(i, p)}${dica ? `<p class="dica">${dica}</p>` : ''}<dl>${linhas.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${p && p.fogo ? `<button class="principal" id="brigada">Chamar brigada vizinha (${reais(CUSTO_BRIGADA)})</button>` : ''}`;
   if (html === htmlFicha) return;
   f.innerHTML = htmlFicha = html;
   $('fecharFicha').onclick = () => { selecao = null; mostrarFicha(); };
   const agir = (id, f) => { if ($(id)) $(id).onclick = f; }, usarAqui = t => { ferramenta = t; obra([i]); escolher('ver'); selecao = t === 'demolir' ? null : i; mostrarFicha(); };
   agir('btMudar', () => { const m = p.fogo ? 'Apague o incêndio antes' : cidade.dinheiro < custoMover(cidade, i) ? 'Dinheiro insuficiente' : null; if (m) mostrar(m + '.', 'perigo'); else comecarMudanca(i); });
   agir('btSubir', () => { const m = motivoEvoluir(cidade, dados, i); if (m) mostrar(m + '.', 'perigo'); else { ferramenta = 'evoluir'; obra([i]); escolher('ver'); selecao = i; mostrarFicha(); } });
-  agir('btComprar', () => { const falta = faltando(cidade, materialNivel(p.n + 1)); for (const k in falta || {}) { const m = negociar(cidade, k, falta[k]); if (m) { mostrar(m + '.', 'perigo'); break; } } atualizar(); mostrarFicha(); });
-  agir('btAlargar', () => usarAqui('avenida'));
+  agir('btComprar', () => { const falta = faltando(cidade, materialEvoluir(p)); for (const k in falta || {}) { const m = negociar(cidade, k, falta[k]); if (m) { mostrar(m + '.', 'perigo'); break; } } atualizar(); mostrarFicha(); });
   // Demolir pede um segundo toque
   agir('btDemolir', () => { if (p && certeza !== i) { certeza = i; mostrarFicha(); } else { usarAqui('demolir'); mostrar('Demolido. O botão amarelo desfaz.'); } });
   if ($('brigada')) $('brigada').onclick = () => { if (chamarBrigada(cidade, i)) { mostrar('A brigada apagou o incêndio.', 'bom'); atualizar(); } else mostrar('Dinheiro insuficiente.', 'perigo'); };
 }
-const tempoDeObra = p => { const h = Math.max(1, Math.ceil((p.obra.fim - cidade.dia) * 24 / PASSOS_DIA)); return h > 1 ? h + ' horas' : 'menos de 1 hora'; };
+const emHoras = passo => { const h = Math.max(1, Math.ceil((passo - cidade.dia) * 24 / PASSOS_DIA)); return h > 1 ? h + ' horas' : 'menos de 1 hora'; }, tempoDeObra = p => emHoras(p.obra.fim);
 // O próximo nível: quanto custa, que materiais usa e o que ainda falta
 function quadroNivel(i, p) {
-  if (!p || !TIPOS[p.t].zona || !p.n || p.obra || p.n >= NIVEL_MAX) return '';
-  const n = p.n + 1, mat = materialNivel(n), falta = faltando(cidade, mat), motivo = motivoEvoluir(cidade, dados, i), t = { res: [MORADORES, 'moradores'], com: [VAGAS.com, 'vagas'], ind: [VAGAS.ind, 'vagas'] }[p.t], custo = custoNivel(n);
+  if (!p || p.t === 'trilho' || p.obra || (TIPOS[p.t].zona && !p.n)) return '';
+  const t = TIPOS[p.t], prox = proximaVia(p); if (t.via ? !prox : p.n >= nivelMaximo(p)) return '';
+  const mat = materialEvoluir(p), falta = faltando(cidade, mat), motivo = motivoEvoluir(cidade, dados, i), n = p.n + 1, z = { res: [MORADORES, 'moradores'], com: [VAGAS.com, 'vagas'], ind: [VAGAS.ind, 'vagas'] }[p.t];
+  const titulo = t.via ? `Aumentar para ${TIPOS[prox].pistas} pistas` : `Subir para o nível ${t.zona ? n : n + 1}`;
+  const ganho = t.via ? `aguenta ${num(TIPOS[prox].via)} pessoas` : z ? `mais ${z[0][n] - z[0][p.n]} ${z[1]}` : ganhoDaObra(p);
   const itens = Object.entries(mat).map(([k, v]) => `<span class="${cidade.estoque[k] >= v ? 'tem' : 'falta'}">${v} ${ITENS[k].nome.toLowerCase()}</span>`).join('');
-  return `<div class="nivel"><button id="btSubir" class="principal" ${motivo ? 'aria-disabled="true"' : ''}>Subir para o nível ${n}<small>${reais(custo)}, mais ${t[0][n] - t[0][p.n]} ${t[1]}</small></button>${itens ? `<div class="itens">${itens}</div>` : ''}${falta ? `<button id="btComprar" class="secundario">Comprar o que falta<small>${reais(custoFalta(falta))}</small></button>` : motivo ? `<p>${motivo}.</p>` : ''}</div>`;
+  return `<div class="nivel"><button id="btSubir" class="principal" ${motivo ? 'aria-disabled="true"' : ''}>${titulo}<small>${reais(custoEvoluir(cidade, i))}, ${ganho}</small></button>${itens ? `<div class="itens">${itens}</div>` : ''}${falta ? `<button id="btComprar" class="secundario">Comprar o que falta<small>${reais(custoFalta(falta))}</small></button>` : motivo ? `<p>${motivo}.</p>` : ''}</div>`;
+}
+// O que muda no próximo nível de uma praça, usina, fábrica ou serviço
+function ganhoDaObra(p) {
+  const t = TIPOS[p.t];
+  if (t.energia) return `mais ${num(t.energia * 0.5)} de energia`; if (t.agua) return `mais ${num(t.agua * 0.5)} de água`;
+  if (t.faz) return `mais ${num(t.faz[1] * 0.5)} ${ITENS[t.faz[0]].nome.toLowerCase()} por dia`; if (t.guarda) return `guarda mais ${t.guarda / 2} de cada`;
+  if (p.t === 'canteiro') return 'obras ainda mais rápidas'; if (p.t === 'estacaoTrem') return 'trem mais rápido e alcance maior';
+  if (t.raio) return `alcance de ${raioDe(p) + 1} quadros`; if (t.turismo) return `mais ${reais(t.turismo * 0.5)} de turismo`; if (t.exporta) return `mais ${reais(t.exporta * 0.5)} por dia`;
+  return t.alegra ? 'moradores mais satisfeitos' : 'mais movimento e empregos';
 }
 // Cartão de um terreno que ainda não é da cidade
 function fichaTerreno(f, r) {
@@ -427,14 +443,17 @@ function fichaTerreno(f, r) {
 }
 function acoesObra(i, p) {
   const custo = custoDemolir(cidade, i), l = [];
-  if (p && !ehVia(p) && !p.obra) l.push(`<button id="btMudar">Mudar de local<small>${reais(custoMover(cidade, i))}</small></button>`);
-  if (p && p.t === 'rua' && liberado(cidade, 'avenida')) l.push(`<button id="btAlargar">Virar avenida<small>${reais(custoDe(cidade, 'avenida', i))}</small></button>`);
+  if (p && !ehChao(p) && !p.obra) l.push(`<button id="btMudar">Mudar de local<small>${reais(custoMover(cidade, i))}</small></button>`);
   if (custo) l.push(`<button id="btDemolir" class="tirar ${certeza === i ? 'certeza' : ''}">${certeza === i ? 'Demolir mesmo?' : p ? 'Demolir' : 'Derrubar árvores'}<small>${certeza === i ? 'Toque de novo' : reais(custo)}</small></button>`);
   return l.length ? `<div class="acoesObra">${l.join('')}</div>` : '';
 }
 // Explica por que um prédio não cresce
 function conselho(i, p, a) {
-  if (TIPOS[p.t].via) return a.lotacao[i] < 0.8 ? '' : p.t === 'rua' ? 'Rua cheia. Faça uma avenida por cima, abra outro caminho ou coloque pontos de ônibus perto das casas.' : 'Avenida cheia. Abra outro caminho ou coloque pontos de ônibus perto das casas.';
+  if (TIPOS[p.t].via) return a.lotacao[i] < 0.8 ? '' : p.t === 'expressa' ? 'Via cheia. Abra outro caminho ou coloque ônibus, metrô ou trem perto das casas.' : 'Gente demais para poucas pistas. Aumente as pistas, abra outro caminho ou coloque ônibus, metrô ou trem perto das casas.';
+  if (p.t === 'trilho') return a.linhas.length ? 'Os trens param em todas as estações ligadas por este trilho.' : 'Encoste duas estações de trem neste trilho para o trem começar a circular.';
+  if (p.obra && esperando(cidade, p)) return `O material está a caminho. Se demorar muito, ${p.obra.trem ? 'melhore a estação de trem' : 'alivie o trânsito, faça a fábrica mais perto ou ligue as duas pontas por trem'}.`;
+  if (p.t === 'estacaoTrem' && !p.obra && !a.linhas.some(l => l.paradas.some(q => q.i === i))) return 'Ainda sem trem. Encoste um trilho nesta estação e ligue a outra estação.';
+  if (TIPOS[p.t].grupo === 'Praia') return ['', 'Alta temporada: a praia está lotada.', '', 'No inverno pouca gente vai à praia. O movimento volta na primavera.'][numeroEstacao(cidade)];
   if (p.obra) return p.obra.para ? 'O prédio está crescendo. Quem já mora ou trabalha aqui continua normalmente.' : 'Começa a funcionar quando a obra terminar. Canteiros de obras deixam tudo mais rápido.';
   if (TIPOS[p.t].cob === 'praca') return '';
   if (a.rede[i] < 0) return `Longe demais da rua. O limite é de ${ALCANCE_RUA} quadros.`;
@@ -567,9 +586,9 @@ function quadro(ms) {
   if (numeroEstacao(cidade) !== estacao) { mudarEstacao(numeroEstacao(cidade)); chaoMudou = true; montarFerramentas(); minutoAntes = ''; }
   if (ferramenta === 'mover' && !cidade.cel[movendo]) escolher('ver');
   const hora = horaDe(cidade, acumulado); mostrarHora(hora);
-  if (ms - ultimoSom > 250) { ultimoSom = ms; Som.ambiente({ chuva: cidade.chuva > cidade.dia && estacao !== 3, noite: escuridao(hora), estacao, parado, zoom: camera.zoom, carros, gente, naTela: k => naTela(k.i) }); }
+  if (ms - ultimoSom > 250) { ultimoSom = ms; Som.ambiente({ chuva: cidade.chuva > cidade.dia && estacao !== 3, noite: escuridao(hora), estacao, parado, zoom: camera.zoom, carros, gente, trens, naTela: k => naTela(k.i) }); }
   const extra = { camada: camadaAtual, selecao: ferramenta === 'mover' ? movendo : selecao, fracao: acumulado, regiao: selecao != null && !liberada(cidade, selecao) ? regiaoDe(selecao) : -1, hora, chuva: cidade.chuva > cidade.dia, fogos: fogosAte - ms }, et = $('etiqueta');
-  if (selecao != null && cidade.cel[selecao]) { const r = TIPOS[cidade.cel[selecao].t].raio; if (r) extra.raio = { x: selecao % TAM, y: Math.floor(selecao / TAM), r }; }
+  if (selecao != null && cidade.cel[selecao]) { const r = raioDe(cidade.cel[selecao]); if (r) extra.raio = { x: selecao % TAM, y: Math.floor(selecao / TAM), r }; }
   let texto = '';
   if (pendente) { const i = pendente[0]; extra.previa = { lista: pendente, ok: podeNoTerreno, tipo: tipoAtual(), predio: ferramenta === 'mover' ? cidade.cel[movendo] : null }; if (TIPOS[tipoAtual()].raio) extra.raio = { x: i % TAM, y: Math.floor(i / TAM), r: TIPOS[tipoAtual()].raio }; }
   else if (ferramenta !== 'ver' && mouse && !(arrasto && arrasto.tipo === 'camera')) {
@@ -577,7 +596,7 @@ function quadro(ms) {
     const custo = bons.reduce((s, i) => s + custoAqui(i), 0);
     extra.previa = { lista, ok: podeNoTerreno, demolir: dem, tipo: dem || sobe ? null : tipoAtual(), predio: ferramenta === 'mover' ? cidade.cel[movendo] : null };
     if (!dem && !sobe && lista.length === 1 && TIPOS[tipoAtual()].raio) extra.raio = { x: lista[0] % TAM, y: Math.floor(lista[0] / TAM), r: TIPOS[tipoAtual()].raio };
-    if (bons.length) texto = reais(custo) + (lista.length > 1 ? ` (${bons.length} ${sobe ? 'prédios' : 'quadros'})` : sobe ? ` + ${listaMaterial(materialNivel(cidade.cel[lista[0]].n + 1))}` : TIPOS[ferramenta] && TIPOS[ferramenta].mat ? ` + ${listaMaterial(TIPOS[ferramenta].mat)}` : '');
+    if (bons.length) texto = reais(custo) + (lista.length > 1 ? ` (${bons.length} ${sobe && !ehVia(cidade.cel[bons[0]]) ? 'obras' : 'quadros'})` : sobe ? (m => m ? ' + ' + m : '')(listaMaterial(materialEvoluir(cidade.cel[lista[0]]))) : TIPOS[ferramenta] && TIPOS[ferramenta].mat ? ` + ${listaMaterial(TIPOS[ferramenta].mat)}` : '');
     else if (lista.length === 1 && !dem && (!sobe || cidade.cel[lista[0]])) texto = motivoAqui(lista[0]);
     et.className = (!bons.length || custo > cidade.dinheiro ? 'erro' : '') + (usaDedo ? ' dedo' : '');
     et.style.left = mouse.x + 'px'; et.style.top = mouse.y + 'px';

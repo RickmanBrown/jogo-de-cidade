@@ -15,9 +15,14 @@ const ALCANCE_RUA = 2;       // distância máxima entre um prédio e a rua
 // cob = necessidade que o serviço atende | alegra = satisfação que dá à cidade toda
 // mat = materiais gastos na obra | faz = [item, quantidade por dia] | usa = gasto por unidade feita
 // turismo = renda por dia com visitantes | transporte = parte das viagens que continua de carro
+// via = movimento que aguenta | pistas = total de pistas | sazonal = rende mais no verão e menos no inverno
+// Tudo que não é zona sobe até o nível 5 (veja melhorias em entregas.js)
 const TIPOS = {
-  rua:        { nome: 'Rua', grupo: 'Vias', custo: 10, manut: 2, modo: 'linha', desc: 'Leva energia e água aos prédios próximos. Sobre a água vira ponte (R$ 80).', via: 120, ponte: 80 },
-  avenida:    { nome: 'Avenida', grupo: 'Vias', custo: 40, manut: 6, modo: 'linha', libera: 100, via: 400, ponte: 200, desc: 'Aguenta mais que o triplo do movimento. Pode ser feita por cima de uma rua. Sobre a água vira ponte (R$ 200).' },
+  rua:        { nome: 'Rua', grupo: 'Vias', custo: 10, manut: 2, modo: 'linha', desc: 'Leva energia e água aos prédios próximos. Sobre a água vira ponte (R$ 80).', via: 120, pistas: 2, ponte: 80 },
+  avenida:    { nome: 'Avenida', grupo: 'Vias', custo: 40, manut: 6, modo: 'linha', libera: 100, via: 400, pistas: 4, ponte: 200, desc: 'Quatro pistas: aguenta mais que o triplo do movimento. Pode ser feita por cima de uma rua. Sobre a água vira ponte (R$ 200).' },
+  expressa:   { nome: 'Via expressa', grupo: 'Vias', custo: 110, manut: 14, modo: 'linha', libera: 500, via: 900, pistas: 6, ponte: 450, desc: 'Seis pistas para o trânsito pesado. Pode ser feita por cima de uma rua ou avenida. Sobre a água vira ponte (R$ 450).' },
+  trilho:     { nome: 'Trilho de trem', grupo: 'Vias', custo: 25, manut: 3, modo: 'linha', trilho: true, libera: 100, ponte: 120, desc: 'Liga as estações de trem. Pode cruzar ruas: a cancela fecha quando o trem passa. Sobre a água vira ponte (R$ 120).' },
+  estacaoTrem: { nome: 'Estação de trem', grupo: 'Vias', custo: 1200, mat: { tijolo: 8, madeira: 6 }, manut: 160, raio: 7, libera: 100, transporte: 0.55, desc: 'Encoste nos trilhos e ligue a outra estação. O trem leva materiais e passageiros.' },
   ponto:      { nome: 'Ponto de ônibus', grupo: 'Vias', custo: 300, manut: 100, raio: 5, libera: 200, transporte: 0.5, semRede: true, desc: 'Metade dos trabalhadores em volta deixa o carro em casa.' },
   metro:      { nome: 'Estação de metrô', grupo: 'Vias', custo: 3500, mat: { aco: 16, tijolo: 10 }, manut: 320, raio: 9, libera: 800, transporte: 0.2, desc: 'De cada dez trabalhadores em volta, oito deixam o carro em casa.' },
 
@@ -55,9 +60,18 @@ const TIPOS = {
   prefeitura: { nome: 'Prefeitura', grupo: 'Serviços', custo: 4000, mat: { tijolo: 16, vidro: 6, moveis: 4 }, manut: 240, libera: 300, unico: true, alegra: 5, desc: 'O seu gabinete. A cidade toda fica mais satisfeita.' },
   universidade: { nome: 'Universidade', grupo: 'Serviços', custo: 8000, mat: { tijolo: 24, aco: 10, vidro: 12, moveis: 10 }, manut: 900, raio: 16, libera: 1000, cob: 'escola', alegra: 2, unico: true, desc: 'Ensino para quase toda a cidade e muita gente jovem nas ruas.' },
 
-  praca:      { nome: 'Praça', grupo: 'Lazer', custo: 150, manut: 20, raio: 4, cob: 'praca', semRede: true, desc: 'Valoriza os terrenos em volta e alegra os moradores.' },
-  quadra:     { nome: 'Quadra', grupo: 'Lazer', custo: 350, mat: { madeira: 4 }, manut: 40, raio: 5, libera: 80, cob: 'praca', semRede: true, desc: 'Futebol, basquete e pista de skate. Alcança mais que a praça.' },
-  parque:     { nome: 'Parque', grupo: 'Lazer', custo: 900, mat: { madeira: 8 }, manut: 80, raio: 8, libera: 250, cob: 'praca', semRede: true, desc: 'Lago, trilha e muita sombra. Valoriza uma região grande.' },
+  praca:      { nome: 'Praça', grupo: 'Parques', custo: 150, manut: 20, raio: 4, cob: 'praca', semRede: true, desc: 'Valoriza os terrenos em volta e alegra os moradores.' },
+  quadra:     { nome: 'Quadra', grupo: 'Parques', custo: 350, mat: { madeira: 4 }, manut: 40, raio: 5, libera: 80, cob: 'praca', semRede: true, desc: 'Futebol, basquete e pista de skate. Alcança mais que a praça.' },
+  parque:     { nome: 'Parque', grupo: 'Parques', custo: 900, mat: { madeira: 8 }, manut: 80, raio: 8, libera: 250, cob: 'praca', semRede: true, desc: 'Lago, trilha e muita sombra. Valoriza uma região grande.' },
+  parquinho:  { nome: 'Parquinho', grupo: 'Parques', custo: 250, mat: { madeira: 3 }, manut: 30, raio: 4, libera: 40, cob: 'praca', semRede: true, desc: 'Escorregador, balanço e gangorra. As crianças não querem ir embora.' },
+  caes:       { nome: 'Parque de cães', grupo: 'Parques', custo: 300, mat: { madeira: 3 }, manut: 30, raio: 5, libera: 80, cob: 'praca', semRede: true, desc: 'Cercado, com rampas e obstáculos para os cachorros correrem soltos.' },
+  skate:      { nome: 'Pista de skate', grupo: 'Parques', custo: 500, mat: { tijolo: 4 }, manut: 40, raio: 6, libera: 120, cob: 'praca', semRede: true, desc: 'Rampas, bowl e grafite. Ponto de encontro da juventude.' },
+  trilha:     { nome: 'Bosque com trilha', grupo: 'Parques', custo: 700, mat: { madeira: 4 }, manut: 40, raio: 7, libera: 150, cob: 'praca', limpa: 12, semRede: true, desc: 'Mata fechada com caminho de terra. As árvores também limpam o ar.' },
+  pedalinho:  { nome: 'Lago dos pedalinhos', grupo: 'Parques', custo: 1400, mat: { madeira: 10 }, manut: 100, raio: 8, libera: 300, cob: 'praca', turismo: 140, semRede: true, desc: 'Pedalinhos em forma de cisne e um deque para o fim da tarde.' },
+  jardim:     { nome: 'Jardim botânico', grupo: 'Parques', custo: 2800, mat: { vidro: 8, madeira: 6 }, manut: 180, raio: 9, libera: 500, cob: 'praca', alegra: 1, turismo: 420, semRede: true, desc: 'Estufa de vidro, canteiros coloridos e plantas raras.' },
+  aquatico:   { nome: 'Parque aquático', grupo: 'Parques', custo: 6000, mat: { tijolo: 12, aco: 8 }, manut: 420, raio: 8, libera: 800, cob: 'praca', alegra: 2, turismo: 1200, sazonal: true, desc: 'Toboáguas e piscina de ondas. Lota no verão e esvazia no inverno.' },
+  zoologico:  { nome: 'Zoológico', grupo: 'Parques', custo: 7500, mat: { madeira: 20, tijolo: 10 }, manut: 480, raio: 9, libera: 1000, cob: 'praca', unico: true, alegra: 3, turismo: 1300, semRede: true, desc: 'Girafa, elefante e onça em áreas amplas e verdes.' },
+
   igreja:     { nome: 'Igreja matriz', grupo: 'Lazer', custo: 1500, mat: { tijolo: 12, madeira: 8 }, manut: 40, libera: 120, unico: true, alegra: 3, turismo: 80, desc: 'O sino marca as horas e a escadaria vira ponto de encontro.' },
   mercado:    { nome: 'Mercado municipal', grupo: 'Lazer', custo: 3000, mat: { tijolo: 14, madeira: 10, vidro: 4 }, manut: 240, libera: 500, unico: true, alegra: 2, turismo: 640, desc: 'Queijos, temperos e pastel. Atrai visitantes, que deixam dinheiro na cidade.' },
   museu:      { nome: 'Museu', grupo: 'Lazer', custo: 5000, mat: { tijolo: 16, vidro: 12, aco: 8 }, manut: 400, libera: 900, unico: true, alegra: 2, turismo: 1000, desc: 'Guarda a história da cidade e atrai visitantes.' },
@@ -65,6 +79,13 @@ const TIPOS = {
   roda:       { nome: 'Roda-gigante', grupo: 'Lazer', custo: 9000, mat: { aco: 24 }, manut: 600, libera: 1500, unico: true, alegra: 4, turismo: 1800, desc: 'A melhor vista da cidade. Todo turista quer uma foto.' },
   estadio:    { nome: 'Estádio', grupo: 'Lazer', custo: 15000, mat: { aco: 30, tijolo: 40, vidro: 10 }, manut: 1000, libera: 2000, unico: true, alegra: 8, turismo: 1700, desc: 'Orgulho da cidade: alegra todos os moradores e enche em dia de jogo.' },
   aeroporto:  { nome: 'Aeroporto', grupo: 'Lazer', custo: 30000, mat: { aco: 40, vidro: 30, tijolo: 30 }, manut: 2000, libera: 3000, unico: true, polui: 12, turismo: 5200, desc: 'Traz turistas de longe. Faz barulho: deixe longe das casas.' },
+
+  praia:      { nome: 'Praia', grupo: 'Praia', custo: 60, manut: 6, modo: 'area', raio: 3, cob: 'praca', turismo: 28, sazonal: true, pertoAgua: 2, semRede: true, desc: 'Areia, guarda-sóis e banhistas. Arraste perto do mar, do rio ou de um lago. Lota no verão.' },
+  calcadao:   { nome: 'Calçadão', grupo: 'Praia', custo: 50, manut: 4, modo: 'linha', raio: 3, cob: 'praca', turismo: 10, pertoAgua: 4, semRede: true, desc: 'Piso de ondas, coqueiros e gente caminhando à beira da água.' },
+  quiosque:   { nome: 'Quiosque', grupo: 'Praia', custo: 400, mat: { madeira: 5 }, manut: 50, turismo: 170, sazonal: true, pertoAgua: 3, semRede: true, desc: 'Água de coco, peixe frito e mesas com vista para a água.' },
+  volei:      { nome: 'Vôlei de praia', grupo: 'Praia', custo: 350, mat: { madeira: 3 }, manut: 30, raio: 5, cob: 'praca', turismo: 60, sazonal: true, pertoAgua: 3, semRede: true, desc: 'Rede na areia e torneio todo domingo.' },
+  salvaVidas: { nome: 'Posto salva-vidas', grupo: 'Praia', custo: 600, mat: { madeira: 6 }, manut: 80, raio: 6, libera: 80, seguro: 0.3, pertoAgua: 2, semRede: true, desc: 'Com gente de olho no mar, a praia em volta recebe 30% mais visitantes.' },
+  pier:       { nome: 'Píer', grupo: 'Praia', custo: 900, mat: { madeira: 14 }, manut: 60, libera: 150, turismo: 300, naAgua: true, semRede: true, desc: 'Passarela de madeira sobre a água, com pescadores e pôr do sol. Comece encostado na terra.' },
 
   aterro:     { nome: 'Aterro no mar', grupo: 'Mar', custo: 80, manut: 0, modo: 'area', aterra: true, desc: 'Transforma mar raso em terreno. Comece encostado na terra.' },
   porto:      { nome: 'Porto pesqueiro', grupo: 'Mar', custo: 1800, mat: { madeira: 12 }, manut: 140, faz: ['peixe', 40], vagas: 14, beiraMar: true, desc: 'Barcos saem cedo e voltam com peixe, que também alimenta a cidade.' },
