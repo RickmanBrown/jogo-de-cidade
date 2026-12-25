@@ -73,7 +73,7 @@ function moverCarros(c, a, dt, movimento) {
   const filas = new Map(), chave = (i, ent, f) => i * 12 + ent * 3 + f, entrar = k => { const q = chave(k.i, k.ent, k.faixa); let l = filas.get(q); if (!l) filas.set(q, l = []); l.push(k); };
   for (const v of naVista.values()) v.tem = 0;
   for (const k of carros) { const v = naVista.get(k.i); if (!v || !ehVia(c.cel[k.i])) { k.fim = true; continue; } v.tem++; k.faixa = Math.min(k.faixa, PISTAS[c.cel[k.i].t].length - 1); entrar(k); }
-  for (const k of carga) entrar(k);
+  for (const k of carga) if (!k.socorro) entrar(k); // o socorro abre caminho entre as filas
   for (const l of filas.values()) if (l.length > 1) l.sort((p, q) => q.t - p.t);
   for (const k of carros) {
     if (k.fim) continue;
@@ -112,6 +112,12 @@ function moverCargas(c, a, agora) {
     const ultima = q === e.pernas.length - 1; if (p.modo !== 'caminhao' || agora < p.ini || agora > p.fim + (ultima ? 2 : 0) || !p.cam.length) continue;
     const k = noCaminho(p.cam, 0.5 + limitar((agora - p.ini) / (p.fim - p.ini), 0, 1) * (p.cam.length - 1)); if (!ehVia(c.cel[k.i])) continue;
     const l = PISTAS[c.cel[k.i].t]; carga.push({ ...k, caminhao: true, item: e.item, faixa: l.length - 1, lado: l[l.length - 1], v: 0, e });
+  }
+  // Socorro: vai com a sirene pelo meio da rua, atende e volta para a base
+  for (const q of c.chamados) {
+    if (!q.cam || agora < q.sai || agora > q.fim) continue;
+    const f = agora < q.chega ? (agora - q.sai) / (q.chega - q.sai) : agora < q.chega + 3 ? 1 : 1 - (agora - q.chega - 3) / (q.fim - q.chega - 3), volta = agora > q.chega + 3, cam = volta ? q.cam.slice().reverse() : q.cam;
+    const k = noCaminho(cam, 0.5 + limitar(volta ? 1 - f : f, 0, 1) * (cam.length - 1)); if (ehVia(c.cel[k.i])) carga.push({ ...k, socorro: q.tipo, lado: volta ? PISTAS[c.cel[k.i].t][0] : 0.03 });
   }
   for (const l of a.linhas) {
     const s = posicaoDoTrem(l, agora), levando = c.entregas.filter(e => e.pernas.length > 1 && e.pernas[1].linha === l.rota[0] && agora >= e.pernas[1].ini - 1 && agora < e.pernas[1].fim + 1);
@@ -409,19 +415,19 @@ function desenharCena(canvas, c, a, tempo, extra) {
   quadrosEm(vx0, vy0, vx1, vy1, (i, px, py, x, y) => visiveis.push([i, px, py, x, y]));
   if (!camada) navios(g, calmo ? 40 : tempo, n);
   if (!calmo && z > 0.5) reflexos(g, c, visiveis, tempo);
-  const colar = (chave, pintar, px, py, d = SPR) => {
+  const colar = (chave, pintar, px, py, d = SPR, luz = true) => {
     if (n < 1) colarImagem(g, imagem(chave, pintar, false, d), px, py);
-    if (n > 0) { g.globalAlpha = n; colarImagem(g, imagem(chave, pintar, true, d), px, py); g.globalAlpha = 1; }
+    if (n > 0) { g.globalAlpha = n; colarImagem(g, imagem(chave, pintar, luz || 'apagada', d), px, py); g.globalAlpha = 1; }
   };
-  const colarPredio = (p, px, py) => {
+  const colarPredio = (p, px, py, luz = true) => {
     if (n < 1) colarImagem(g, imagemPredio(p.t, p.n, p.v), px, py);
-    if (n > 0) { g.globalAlpha = n; colarImagem(g, imagemPredio(p.t, p.n, p.v, true), px, py); g.globalAlpha = 1; }
+    if (n > 0) { g.globalAlpha = n; colarImagem(g, imagemPredio(p.t, p.n, p.v, luz || 'apagada'), px, py); g.globalAlpha = 1; }
   };
   const temPoste = (i, x, y) => ehVia(c.cel[i]) && (x + y) % 2 === 0;
-  if (n > 0.1 && z > 0.45) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = n; for (const [i, px, py, x, y] of visiveis) if (temPoste(i, x, y)) g.drawImage(clarao, px - 54, py - 27, 108, 54); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+  if (n > 0.1 && z > 0.45) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = n; for (const [i, px, py, x, y] of visiveis) if (temPoste(i, x, y) && !a.escuro[i]) g.drawImage(clarao, px - 54, py - 27, 108, 54); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
 
   const naVia = new Map(), por = (k, tipo) => { let l = naVia.get(k.i); if (!l) naVia.set(k.i, l = []); const av = c.cel[k.i] && c.cel[k.i].t === 'avenida'; l.push([...posicaoNaVia(k, tipo === 1 ? k.lado * (av ? 0.445 : c.cel[k.i] && c.cel[k.i].t === 'expressa' ? 0.475 : 0.42) : k.lado), k, tipo]); };
-  moverCargas(c, a, c.dia + (extra.fracao || 0));
+  moverCargas(c, a, c.dia + (extra.fracao || 0)); const pedidos = new Map(); for (const q of c.chamados) if (!q.feito) pedidos.set(q.i, q.tipo);
   if (!camada) { carros.forEach(k => por(k, 0)); carga.forEach(k => por(k, 2)); trens.forEach(k => por(k, 3)); if (z > 0.55) gente.forEach(k => por(k, 1)); }
   const noMar = new Map(); if (!camada) for (const b of barcos) { const l = noMar.get(b.i); if (l) l.push(b); else noMar.set(b.i, [b]); }
   const losango = (px, py, cor) => poli(g, [[px, py - 16], [px + 32, py], [px, py + 16], [px - 32, py]], cor);
@@ -440,10 +446,11 @@ function desenharCena(canvas, c, a, tempo, extra) {
     if (i === extra.selecao) contorno(px, py, '#ffd02e', 4);
     if (via) {
       const mk = ehVia(p) && !p.tr ? mascaraVia(c, i) : 0, emX = mk === 5 || mk === 1 || mk === 4, emY = mk === 10 || mk === 2 || mk === 8;
-      if ((emX || emY) && temPoste(i, x, y)) colar('poste' + emX, q => pintarPoste(q, emX), px, py);
+      if ((emX || emY) && temPoste(i, x, y)) colar('poste' + emX, q => pintarPoste(q, emX), px, py, SPR, !a.escuro[i]);
       if ((emX || emY) && p.t === 'avenida' && (x + y) % 2) colar('canteiro', q => arvore(q, 0.5, 0.5, 0.6, '#4f9f50'), px, py);
+      if (a.alagado[i]) { g.globalAlpha = 0.72 * a.alagado[i]; losango(px, py, '#5f7a80'); g.globalAlpha = a.alagado[i]; g.strokeStyle = 'rgba(226,238,242,.55)'; g.lineWidth = 0.8; g.beginPath(); for (let k = 0; k < 3; k++) { const f = calmo ? 0.5 : (tempo * 0.5 + k / 3 + i * 0.17) % 1, u = px - 15 + (i * 7 + k * 13) % 30, v = py - 6 + (i * 5 + k * 5) % 12, r = 1 + f * 6; g.moveTo(u + r, v); g.ellipse(u, v, r, r / 2, 0, 0, 7); } g.stroke(); g.globalAlpha = 1; }
       const l = naVia.get(i), sinal = z > 0.5 && naVista.get(i);
-      if (l) { l.sort((p, q) => p[1] - q[1]); for (const [ax, ay, k, tipo] of l) { g.save(); g.translate(px + ax, py + ay); if (tipo === 1) pedestre(g, k, tempo, n, extra.chuva); else if (tipo === 2) veiculo(g, 'caminhao' + (k.t < 0.5 ? k.ent : k.sai) + k.item, q => pintarCaminhao(q, k.t < 0.5 ? k.ent : k.sai, k.item), n); else if (tipo === 3) veiculo(g, 'vagao' + k.d + k.tipo + k.item, q => pintarVagao(q, k.d, k.tipo, k.item), n); else carro(g, k, n); g.restore(); } }
+      if (l) { l.sort((p, q) => p[1] - q[1]); for (const [ax, ay, k, tipo] of l) { g.save(); g.translate(px + ax, py + ay); if (tipo === 1) pedestre(g, k, tempo, n, extra.chuva); else if (tipo === 2 && k.socorro) { const d = k.t < 0.5 ? k.ent : k.sai, luz = !calmo && Math.floor(tempo * 2.5) % 2; veiculo(g, 'socorro' + d + k.socorro + luz, q => pintarSocorro(q, d, k.socorro, luz), n); } else if (tipo === 2) veiculo(g, 'caminhao' + (k.t < 0.5 ? k.ent : k.sai) + k.item, q => pintarCaminhao(q, k.t < 0.5 ? k.ent : k.sai, k.item), n); else if (tipo === 3) veiculo(g, 'vagao' + k.d + k.tipo + k.item, q => pintarVagao(q, k.d, k.tipo, k.item), n); else carro(g, k, n); g.restore(); } }
       if (p.tr && z > 0.4) { const x = !!(mascaraTrilho(c, i) & 5), f = trancados.has(i); colar('cancela' + x + f, q => pintarCancela(q, x, f), px, py); }
       if (sinal && sinal.sinal && ehVia(p)) { const v = verdeEmX(i); colar('sinal' + v, q => pintarSemaforo(q, v), px, py); }
       continue;
@@ -451,7 +458,8 @@ function desenharCena(canvas, c, a, tempo, extra) {
     const frota = noMar.get(i); if (frota) for (const b of frota) desenharBarco(g, b, px, py, n, tempo);
     if (!p) continue;
     if (p.obra) { desenharObra(g, c, p, i, px, py, n, tempo, extra.fracao || 0, colar, colarPredio); if (i === extra.selecao) contorno(px, py, '#ffd02e', 2); continue; }
-    colarPredio(p, px, py);
+    colarPredio(p, px, py, !a.escuro[i]);
+    const pedido = pedidos.get(i); if (pedido) { g.save(); g.translate(px, py); balaoDeSocorro(g, alturaDe(p), pedido, tempo); g.restore(); }
     g.save(); g.translate(px, py);
     if (p.t === 'eolica') pas(g, calmo ? 0.4 : tempo * 1.6 + i);
     if (p.t === 'eolicaMar') pas(g, calmo ? 0.4 : tempo * 1.4 + i);
@@ -461,7 +469,7 @@ function desenharCena(canvas, c, a, tempo, extra) {
     if (p.t === 'carvao') { fumaca(g, P(0.2, 0.22, 82), tempo, i); fumaca(g, P(0.5, 0.16, 82), tempo, i + 3); }
     if (p.t === 'ind' && p.n > 4) fumaca(g, P(0.42, 0.16, 58), tempo, i);
     if (p.fogo) fogo(g, tempo, i);
-    else if (!(TIPOS[p.t].zona && p.n === 0 && a.rede[i] >= 0) && !(TIPOS[p.t].semRede && !TIPOS[p.t].transporte)) {
+    else if (!pedido && !(TIPOS[p.t].zona && p.n === 0 && a.rede[i] >= 0) && !(TIPOS[p.t].semRede && !TIPOS[p.t].transporte)) {
       const t = TIPOS[p.t], produz = t.energia || t.agua || p.t === 'ponto', alt = alturaDe(p);
       if (a.rede[i] < 0) aviso(g, alt, 'rua', tempo); else if (!produz && !a.energia[i]) aviso(g, alt, 'luz', tempo); else if (!produz && !a.agua[i]) aviso(g, alt, 'agua', tempo);
     }
@@ -491,8 +499,8 @@ function desenharCena(canvas, c, a, tempo, extra) {
   if (!camada && !calmo && n < 0.3 && !extra.chuva) passaros(g, L, A, tempo);
   if (!camada && !calmo) particulas(g, L, A, tempo, extra.chuva);
   if (extra.chuva && !camada && estacao !== 3) {
-    g.fillStyle = 'rgba(52,72,104,.11)'; g.fillRect(0, 0, L, A);
-    if (!calmo) { g.strokeStyle = 'rgba(214,232,245,.5)'; g.lineWidth = 1.1; g.beginPath(); for (let k = 0; k < (toque ? 70 : 150); k++) { const x = (k * 137.5 + tempo * 130) % (L + 60) - 30, y = (k * 89.3 + tempo * (620 + k % 5 * 60)) % (A + 40) - 20; g.moveTo(x, y); g.lineTo(x + 3, y + 15); } g.stroke(); }
+    const forte = c.tempestade > c.dia; g.fillStyle = forte ? 'rgba(34,46,70,.26)' : 'rgba(52,72,104,.11)'; g.fillRect(0, 0, L, A);
+    if (!calmo) { g.strokeStyle = 'rgba(214,232,245,.5)'; g.lineWidth = 1.1; g.beginPath(); for (let k = 0; k < (toque ? 70 : 150) * (forte ? 2 : 1); k++) { const x = (k * 137.5 + tempo * (forte ? 300 : 130)) % (L + 60) - 30, y = (k * 89.3 + tempo * (620 + k % 5 * 60)) % (A + 40) - 20; g.moveTo(x, y); g.lineTo(x + (forte ? 8 : 3), y + (forte ? 19 : 15)); } g.stroke(); }
   }
   if (extra.chuva && !camada && !calmo) relampago(g, L, A, tempo);
   if (extra.fogos > 0 && !calmo) for (let k = 0; k < 5; k++) {
@@ -505,8 +513,8 @@ function desenharCena(canvas, c, a, tempo, extra) {
 
 // Raio: um clarão só, que some devagar, e às vezes o risco de luz descendo até a cidade
 let raio = null;
-const novoRaio = tempo => {
-  const x = 0.1 + Math.random() * 0.8, y = 0.35 + Math.random() * 0.35, risco = Math.random() < 0.65, pts = [[0, 0]], ramos = [];
+const novoRaio = (tempo, alvo) => { // alvo = [x, y] da tela, quando o raio acerta algo
+  const x = alvo ? alvo[0] : 0.1 + Math.random() * 0.8, y = alvo ? alvo[1] : 0.35 + Math.random() * 0.35, risco = !!alvo || Math.random() < 0.65, pts = [[0, 0]], ramos = [];
   for (let k = 1; k <= 11; k++) { pts.push([(k < 11 ? (Math.random() - 0.5) * 0.09 : 0) + (Math.random() - 0.5) * 0.02, k / 11]); if (k > 2 && k < 9 && Math.random() < 0.35) { const s = Math.random() < 0.5 ? -1 : 1, [a, b] = pts[k]; ramos.push([[a, b], [a + s * 0.05, b + 0.07], [a + s * 0.07, b + 0.15]]); } }
   return raio = { tempo, x, y, risco, pts, ramos, forca: risco ? 1 : 0.6 };
 };
@@ -607,6 +615,16 @@ function fogo(g, tempo, s) {
   if (calmo) tempo = 0;
   for (let k = 0; k < 5; k++) { const h = 20 + 9 * Math.sin(tempo * 9 + k * 2 + s), x = (k - 2) * 8; g.fillStyle = k % 2 ? '#ffb52e' : '#ee5a24'; g.beginPath(); g.moveTo(x - 6, 2); g.quadraticCurveTo(x - 6, -h * 0.6, x, -h - 8); g.quadraticCurveTo(x + 6, -h * 0.6, x + 6, 2); g.fill(); }
   fumaca(g, [0, -30], tempo * 2, s);
+}
+// Quem pediu socorro: cruz, distintivo, chama ou raio
+function balaoDeSocorro(g, altura, tipo, tempo) {
+  const y = -altura - 14 + (calmo ? 0 : Math.sin(tempo * 4) * 2); g.lineWidth = 2; g.strokeStyle = '#fff'; g.fillStyle = { saude: '#c9362c', crime: '#27466f', fogo: '#e0701e', luz: '#39434a' }[tipo];
+  g.beginPath(); g.moveTo(-4, y + 9); g.lineTo(0, y + 16); g.lineTo(4, y + 9); g.fill(); g.beginPath(); g.arc(0, y, 10.5, 0, 7); g.fill(); g.stroke(); g.fillStyle = tipo === 'luz' ? '#ffd02e' : '#fff'; g.beginPath();
+  if (tipo === 'saude') { g.rect(-1.8, y - 6, 3.6, 12); g.rect(-6, y - 1.8, 12, 3.6); }
+  else if (tipo === 'crime') for (let k = 0; k < 10; k++) { const an = k * 0.6283 - 1.571, r = k % 2 ? 2.9 : 6.8; g[k ? 'lineTo' : 'moveTo'](Math.cos(an) * r, y + Math.sin(an) * r); }
+  else if (tipo === 'fogo') { g.moveTo(0, y - 7); g.quadraticCurveTo(6.5, y, 4, y + 4.5); g.quadraticCurveTo(0, y + 8, -4, y + 4.5); g.quadraticCurveTo(-5.5, y, -2, y - 1.5); g.quadraticCurveTo(-1, y - 4, 0, y - 7); }
+  else { g.moveTo(2, y - 7); g.lineTo(-4.5, y + 1); g.lineTo(-0.6, y + 1); g.lineTo(-2, y + 7); g.lineTo(4.5, y - 1.4); g.lineTo(0.6, y - 1.4); g.closePath(); }
+  g.fill();
 }
 function aviso(g, altura, tipo, tempo) {
   const y = -altura - 12 + (calmo ? 0 : Math.sin(tempo * 3) * 2);

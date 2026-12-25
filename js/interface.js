@@ -387,6 +387,10 @@ function mostrarFicha() {
     if (p.obra) linhas.push(['Obra', esperando(cidade, p) ? `Esperando o ${p.obra.trem ? 'trem' : 'caminhão'}` : etapaDe(andamento(cidade, p))], ...(esperando(cidade, p) ? [['Material chega em', emHoras(p.obra.ini)]] : []), ['Fica pronta em', tempoDeObra(p)]);
     if (p.t === 'res') { linhas.push(['Moradores', MORADORES[p.n]]); if (p.n) linhas.push(['Satisfação', num(a.feliz[i]) + '%'], ['Ida ao trabalho', a.semCaminho[i] ? 'Sem caminho' : a.vagas ? nomeTransito(a.atraso[i]) : 'Sem empregos'], ['Transporte', a.onibus[i] < 0.5 ? 'Metrô' : a.onibus[i] < 1 ? 'Ônibus' : 'Só carro']); }
     if (t.via) linhas.push(['Pistas', `${t.pistas} (${t.pistas / 2} por sentido)`], ['Movimento por dia', `${num(a.fluxo[i])} de ${t.via} pessoas`], ['Trânsito', nomeTransito(a.lotacao[i])], ...(p.tr ? [['Cruzamento', 'Linha de trem']] : []));
+    const pedido = chamadoEm(cidade, i), so = baseDe(p.t);
+    if (pedido) linhas.unshift(['Chamado', SOCORRO[pedido.tipo].pedido], [SOCORRO[pedido.tipo].nome, pedido.cam ? `Chega em ${emHoras(pedido.chega)}` : 'Nenhuma equipe livre']);
+    if (so && funciona(p)) linhas.push([so === 'saude' ? 'Ambulâncias livres' : so === 'crime' ? 'Viaturas livres' : 'Caminhões livres', `${Math.max(0, equipes(p) - naRua(cidade, i))} de ${equipes(p)}`]);
+    if (t.via && a.alagado[i]) linhas.push(['Água na rua', num(a.alagado[i] * 100) + '%']);
     if (p.t === 'estacaoTrem' && !p.obra) { const l = a.linhas.find(l => l.paradas.some(q => q.i === i)); linhas.push(['Linha', l ? `${l.paradas.length} estações` : 'Sem ligação']); }
     if (VAGAS[p.t]) linhas.push(['Vagas de emprego', VAGAS[p.t][p.n]]);
     if (t.vagas) linhas.push(['Vagas de emprego', cheio(t.vagas)]);
@@ -398,7 +402,7 @@ function mostrarFicha() {
     if (!t.energia && !t.agua && !ehChao(p) && !t.semRede && (t.zona || funciona(p))) linhas.push(['Tem energia', sim(a.energia[i])], ['Tem água', sim(a.agua[i])]);
     if (t.alegra) linhas.push(['Satisfação da cidade', '+' + (t.alegra * f * epoca).toLocaleString('pt-BR', { maximumFractionDigits: 1 })]); if (t.turismo) linhas.push(['Turismo por dia', reais(t.turismo * f * epoca) + (t.sazonal ? ` (${estacaoDe(cidade).nome.toLowerCase()})` : '')]);
     if (t.manut) linhas.push(['Manutenção por dia', reais(manutDe(p))]);
-    dica = p.fogo ? 'Está pegando fogo! Sem bombeiros por perto, o prédio será destruído.' : conselho(i, p, a);
+    dica = p.fogo ? (pedido && pedido.cam ? 'Está pegando fogo! Os bombeiros estão a caminho.' : 'Está pegando fogo! Sem bombeiros que cheguem pela rua, o prédio será danificado.') : conselho(i, p, a);
   }
   if (!ehAgua(cidade.terreno[i])) linhas.push(['Valor do terreno', num(a.valor[i])], ['Poluição', num(a.poluicao[i])]);
   const html = `<button class="x" id="fecharFicha" aria-label="Fechar">×</button><h2>${titulo}</h2>${desc ? `<p>${desc}</p>` : ''}${p && p.obra ? `<div class="trilho obra"><div style="width:${andamento(cidade, p) * 100}%"></div></div>` : ''}${quadroNivel(i, p)}${acoesObra(i, p)}${dica ? `<p class="dica">${dica}</p>` : ''}<dl>${linhas.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${p && p.fogo ? `<button class="principal" id="brigada">Chamar brigada vizinha (${reais(CUSTO_BRIGADA)})</button>` : ''}`;
@@ -429,7 +433,7 @@ function ganhoDaObra(p) {
   const t = TIPOS[p.t];
   if (t.energia) return `mais ${num(t.energia * 0.5)} de energia`; if (t.agua) return `mais ${num(t.agua * 0.5)} de água`;
   if (t.faz) return `mais ${num(t.faz[1] * 0.5)} ${ITENS[t.faz[0]].nome.toLowerCase()} por dia`; if (t.guarda) return `guarda mais ${t.guarda / 2} de cada`;
-  if (p.t === 'canteiro') return 'obras ainda mais rápidas'; if (p.t === 'estacaoTrem') return 'trem mais rápido e alcance maior';
+  if (baseDe(p.t)) return `mais um veículo e alcance de ${raioDe(p) + 1} quadros`; if (p.t === 'canteiro') return 'obras ainda mais rápidas'; if (p.t === 'estacaoTrem') return 'trem mais rápido e alcance maior';
   if (t.raio) return `alcance de ${raioDe(p) + 1} quadros`; if (t.turismo) return `mais ${reais(t.turismo * 0.5)} de turismo`; if (t.exporta) return `mais ${reais(t.exporta * 0.5)} por dia`;
   return t.alegra ? 'moradores mais satisfeitos' : 'mais movimento e empregos';
 }
@@ -449,6 +453,9 @@ function acoesObra(i, p) {
 }
 // Explica por que um prédio não cresce
 function conselho(i, p, a) {
+  if (TIPOS[p.t].via && a.alagado[i]) return 'Rua alagada: quase ninguém passa. Uma galeria de chuva ou um piscinão por perto evita isso.';
+  if (a.escuro[i] && !ehChao(p) && !TIPOS[p.t].semRede) return 'Apagão causado por um raio. A equipe da luz sai da usina mais próxima. Um para-raios por perto evita outro.';
+  if (TIPOS[p.t].drena) return emTempestade(cidade) ? 'As ruas dentro do círculo estão protegidas.' : 'Protege as ruas dentro do círculo quando vier uma tempestade.';
   if (TIPOS[p.t].via) return a.lotacao[i] < 0.8 ? '' : p.t === 'expressa' ? 'Via cheia. Abra outro caminho ou coloque ônibus, metrô ou trem perto das casas.' : 'Gente demais para poucas pistas. Aumente as pistas, abra outro caminho ou coloque ônibus, metrô ou trem perto das casas.';
   if (p.t === 'trilho') return a.linhas.length ? 'Os trens param em todas as estações ligadas por este trilho.' : 'Encoste duas estações de trem neste trilho para o trem começar a circular.';
   if (p.obra && esperando(cidade, p)) return `O material está a caminho. Se demorar muito, ${p.obra.trem ? 'melhore a estação de trem' : 'alivie o trânsito, faça a fábrica mais perto ou ligue as duas pontas por trem'}.`;
@@ -557,7 +564,7 @@ let minutoAntes = '';
 function mostrarHora(h) {
   const min = Math.floor(h * 6) * 10, t = `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
   if (t === minutoAntes) return;
-  minutoAntes = t; $('hora').textContent = t; $('data').innerHTML = `<span>Dia ${diaDe(cidade)}, </span>${estacaoDe(cidade).nome}`;
+  minutoAntes = t; $('hora').textContent = t; $('data').innerHTML = `<span>Dia ${diaDe(cidade)}, </span>${cidade.chuva <= cidade.dia ? estacaoDe(cidade).nome : estacao === 3 ? 'Neve' : emTempestade(cidade) ? 'Tempestade' : 'Chuva'}`;
   $('astro').innerHTML = h >= 6 && h < 18.5
     ? '<circle cx="12" cy="12" r="5" fill="#ffd02e"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="#ffd02e" stroke-width="2" stroke-linecap="round"/>'
     : '<path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z" fill="#e8eeff"/>';
@@ -565,10 +572,17 @@ function mostrarHora(h) {
 
 // Trovoada: primeiro o clarão, depois o trovão, que demora mais quando o raio cai longe
 let proximoRaio = 0;
+aoCairRaio = i => { // este acertou de verdade: o risco desce até o prédio, se ele estiver na tela
+  const [wx, wy] = centroTela(i % TAM, Math.floor(i / TAM)), x = (wx - camera.x) * camera.zoom / innerWidth + 0.5, y = (wy - alturaDe(cidade.cel[i]) - camera.y) * camera.zoom / innerHeight + 0.5;
+  trovoada(novoRaio(performance.now() / 1000, x > 0 && x < 1 && y > 0.05 && y < 1 ? [x, y] : undefined)); proximoRaio = performance.now() + 7000;
+};
 function trovejar(ms) {
   if (!proximoRaio || ms - proximoRaio > 4000) { proximoRaio = ms + 2500 + Math.random() * 3000; return; }
   if (ms < proximoRaio) return;
-  proximoRaio = ms + 9000 + Math.random() * 13000; const r = novoRaio(ms / 1000), longe = r.risco ? 0.25 + Math.random() * 0.6 : 1 + Math.random() * 1.6;
+  proximoRaio = ms + (9000 + Math.random() * 13000) * (emTempestade(cidade) ? 0.5 : 1); trovoada(novoRaio(ms / 1000));
+}
+function trovoada(r) {
+  const longe = r.risco ? 0.25 + Math.random() * 0.6 : 1 + Math.random() * 1.6;
   setTimeout(() => Som.tocar('trovao', r.risco ? 1.5 : 1, r.x * 2 - 1, 1), longe * 1000);
 }
 let anterior = 0, ultimoSom = 0;
@@ -595,7 +609,7 @@ function quadro(ms) {
   if (ferramenta === 'mover' && !cidade.cel[movendo]) escolher('ver');
   const hora = horaDe(cidade, acumulado); mostrarHora(hora);
   if (cidade.chuva > cidade.dia && estacao !== 3 && !parado) trovejar(ms);
-  if (ms - ultimoSom > 250) { ultimoSom = ms; Som.ambiente({ chuva: cidade.chuva > cidade.dia && estacao !== 3, noite: escuridao(hora), estacao, parado, zoom: camera.zoom, carros, gente, trens, naTela: k => naTela(k.i) }); }
+  if (ms - ultimoSom > 250) { ultimoSom = ms; Som.ambiente({ chuva: cidade.chuva > cidade.dia && estacao !== 3, noite: escuridao(hora), estacao, parado, zoom: camera.zoom, tempestade: emTempestade(cidade), socorro: carga.filter(k => k.socorro), carros, gente, trens, naTela: k => naTela(k.i) }); }
   const extra = { camada: camadaAtual, selecao: ferramenta === 'mover' ? movendo : selecao, fracao: acumulado, regiao: selecao != null && !liberada(cidade, selecao) ? regiaoDe(selecao) : -1, hora, chuva: cidade.chuva > cidade.dia, fogos: fogosAte - ms }, et = $('etiqueta');
   if (selecao != null && cidade.cel[selecao]) { const r = raioDe(cidade.cel[selecao]); if (r) extra.raio = { x: selecao % TAM, y: Math.floor(selecao / TAM), r }; }
   let texto = '';

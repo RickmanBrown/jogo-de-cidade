@@ -619,7 +619,7 @@ const preparar = (t, d = SPR) => { const g = t.getContext('2d'); g.scale(d.escal
 // Grão fino por cima de tudo: tira o aspecto liso de desenho
 const grao = (() => { const t = document.createElement('canvas'); t.width = t.height = 192; const g = t.getContext('2d'), r = semente(4.2); for (let k = 0; k < 15000; k++) { g.fillStyle = r() < 0.5 ? `rgba(0,0,0,${0.02 + r() * 0.05})` : `rgba(255,250,235,${0.02 + r() * 0.04})`; const q = r() < 0.8 ? 1 : 2; g.fillRect(Math.floor(r() * 192), Math.floor(r() * 192), q, q); } return t; })();
 function imagem(chave, pintar, noite, d = SPR) {
-  const k = noite ? chave + '*' : chave;
+  const k = noite ? chave + (noite === 'apagada' ? '!' : '*') : chave;
   let img = cache.get(k);
   if (img) { img.uso = quadros; return img; }
   img = novaTela(d); img.uso = quadros; pesoCache += img.width * img.height;
@@ -628,6 +628,7 @@ function imagem(chave, pintar, noite, d = SPR) {
     const luz = novaTela(d); lampadas = preparar(luz, d);
     pintar(g); lampadas = null; granular();
     g.fillStyle = 'rgba(10,15,36,.7)'; g.fillRect(0, 0, img.width, img.height);
+    if (noite === 'apagada') { img.d = d; cache.set(k, img); return img; }
     g.globalCompositeOperation = 'source-over'; g.shadowColor = '#ffb95c'; g.shadowBlur = 7; g.drawImage(luz, 0, 0);
   } else { pintar(g); granular(); }
   img.d = d; cache.set(k, img);

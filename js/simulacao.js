@@ -57,7 +57,7 @@ function atualizarSalvo(c) {
   }
   if (c.cel.length < TAM * TAM) ampliarCidade(c);
   c.regioes ??= Array.from({ length: 16 }, (_, r) => [5, 6, 9, 10].includes(r)); c.estoque ??= { ...ESTOQUE_INICIAL };
-  c.entregas ??= []; c.humor ??= 0; c.efeitos ??= []; c.missoes ??= []; c.feitas ??= 0; c.evento ??= null; c.chuva ??= 0;
+  c.entregas ??= []; c.chamados ??= []; c.atendidos ??= 0; c.tempestade ??= 0; c.alagadas ??= []; c.apagao ??= null; c.humor ??= 0; c.efeitos ??= []; c.missoes ??= []; c.feitas ??= 0; c.evento ??= null; c.chuva ??= 0;
   c.proxMissao ??= c.dia + 5; c.proxEvento ??= c.dia + 40;
   return c;
 }
@@ -292,6 +292,7 @@ function analisar(c) {
     a.energia[i] = r.energia > 0 && r.usoE + folga <= r.energia ? 1 : 0;
     a.agua[i] = r.agua > 0 && r.usoA + folga <= r.agua ? 1 : 0;
   }
+  analisarTempo(c, a, predios);
   // 4. Serviços e poluição
   a.linhas = linhasDeTrem(c, a); const comTrem = new Set(a.linhas.flatMap(l => l.paradas.map(q => q.i))), cuidadas = novo(), verao = SAZONAL[numeroEstacao(c)];
   for (const i of predios) { const p = c.cel[i], t = TIPOS[p.t]; if (t.seguro) atenderMais(cuidadas, i, raioDe(p), t.seguro * forca(p)); }
@@ -339,8 +340,8 @@ function analisar(c) {
     a.feliz[i] = limitar(60 + (c.humor || 0) + estacao.humor + servico('praca', i, 8) + servico('escola', i, 9) + servico('policia', i, 8)
       + servico('hospital', i, 9) + servico('bombeiros', i, 4) + a.alegria + (a.comida ? 6 : 0)
       - a.poluicao[i] * 0.9 - (c.impostos.res - 9) * 3 - Math.max(0, a.desemprego - 0.08) * 60
-      - (a.semCaminho[i] ? 10 : limitar((a.atraso[i] - 0.8) * 18, 0, 22))
-      - (a.energia[i] ? 0 : 30) - (a.agua[i] ? 0 : 30), 0, 100);
+      - (a.molhado[i] ? 10 : 0) - (a.semCaminho[i] ? 10 : limitar((a.atraso[i] - 0.8) * 18, 0, 22))
+      - (a.energia[i] ? 0 : a.escuro[i] ? 12 : 30) - (a.agua[i] ? 0 : 30), 0, 100);
     soma += a.feliz[i] * MORADORES[p.n];
   }
   a.felicidade = a.pop ? soma / a.pop : 60;
@@ -391,7 +392,7 @@ function calcularTransito(c, a, predios) {
     }
     rotas.push({ parte, dist, fila, seguintes });
   }
-  for (let i = 0; i < a.fluxo.length; i++) if (a.fluxo[i]) a.lotacao[i] = a.fluxo[i] / TIPOS[c.cel[i].t].via;
+  for (let i = 0; i < a.fluxo.length; i++) if (a.fluxo[i]) a.lotacao[i] = a.fluxo[i] / TIPOS[c.cel[i].t].via * (1 + 2.5 * a.alagado[i]) + 0.9 * a.alagado[i]; // rua alagada quase para
   // O atraso de uma casa é o pior trecho do caminho dela
   const alcancada = new Float32Array(TAM * TAM);
   for (const { parte, dist, fila, seguintes } of rotas) {
@@ -450,9 +451,7 @@ function passarDia(c, a = analisar(c)) {
   produzir(c, a); cuidarEntregas(c, a);
   c.humor *= 0.985;
   c.efeitos = c.efeitos.filter(e => e.ate > c.dia);
-  if (c.chuva <= c.dia && Math.random() < estacaoDe(c).chuva * 0.7) { // a chuva dura um dia inteiro
-    c.chuva = c.dia + PASSOS_DIA; avisar(numeroEstacao(c) === 3 ? 'Começou a nevar. A neve cai até amanhã, nesta mesma hora.' : 'Começou a chover. A chuva vai até amanhã, nesta mesma hora.', 'estacao');
-  }
+  cuidarTempo(c, a); cuidarChamados(c, a);
   if ((c.dia + COMECO) % (PASSOS_DIA * DIAS_ESTACAO) === 0) avisar(estacaoDe(c).aviso, 'estacao');
   if ((c.dia + COMECO) % (PASSOS_DIA / FECHAMENTOS) === 0) fecharContas(c, a);
   const depois = analisar(c);
@@ -483,12 +482,10 @@ function evoluir(c, a, i, p) {
 
 function queimar(c, a, i, p) {
   p.fogo++;
-  if (a.cob.bombeiros[i] > 0 && p.fogo > 4) {
-    p.fogo = 0;
-    avisar('Os bombeiros apagaram o incêndio.', 'bom', i);
-  } else if (p.fogo > 20) {
+  chamar(c, 'fogo', i); // o caminhão sai do quartel mais próximo e enfrenta o trânsito
+  if (p.fogo > TEMPO_FOGO) {
     p.fogo = 0; p.n = p.n > 4 ? p.n - 3 : 0;
-    avisar(p.n ? 'O fogo danificou um prédio, que perdeu 3 níveis. Bombeiros por perto evitam isso.' : 'Um prédio foi destruído pelo fogo. Bombeiros por perto evitam isso.', 'perigo', i);
+    avisar(p.n ? 'O fogo danificou um prédio, que perdeu 3 níveis. Bombeiros por perto e ruas livres evitam isso.' : 'Um prédio foi destruído pelo fogo. Bombeiros por perto e ruas livres evitam isso.', 'perigo', i);
   }
 }
 
