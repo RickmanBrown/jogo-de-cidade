@@ -35,7 +35,7 @@ function atender1(c, q) {
 }
 function cuidarChamados(c, a) {
   // Quanto maior a cidade, mais chamados
-  if (c.maiorPop >= 150 && a.pop > 60 && c.chamados.filter(q => !q.feito).length < 6 && Math.random() < Math.min(0.09, 0.008 + a.pop / 70000)) {
+  if (c.maiorPop >= 150 && a.pop > 60 && c.chamados.filter(q => !q.feito).length < 6 && Math.random() < Math.min(0.09, 0.008 + a.pop / 70000) * (1 + 1.2 * c.sujeira + Math.min(1, a.lixo.sacos / 60))) {
     const tipo = Math.random() < 0.6 ? 'saude' : 'crime', l = []; c.cel.forEach((p, i) => { if (p && p.n && TIPOS[p.t].zona && (tipo === 'crime' || p.t === 'res')) l.push(i); });
     if (l.length) { const i = l[Math.floor(Math.random() * l.length)]; if (!c.cel[i].fogo && (tipo === 'saude' || !a.cob.policia[i] || Math.random() < 0.5)) chamar(c, tipo, i); } // a polícia por perto evita metade dos crimes
   }

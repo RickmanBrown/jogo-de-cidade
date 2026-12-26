@@ -74,7 +74,7 @@ function ritmo(c, a) {
 function produzir(c, a) {
   const e = c.estoque, cap = capacidade(c), f = Math.max(0.5, a.vagas ? a.empregados / a.vagas : 0) / PASSOS_DIA;
   for (const i of a.produtores) {
-    const t = TIPOS[c.cel[i].t], k = t.faz[0], v = t.faz[1] * forca(c.cel[i]); let q = Math.min(v * f, Math.max(0, cap - e[k]));
+    const t = TIPOS[c.cel[i].t], k = t.faz[0], v = t.faz[1] * forca(c.cel[i]) * (k === 'peixe' ? 1 - 0.6 * c.sujeira : 1); let q = Math.min(v * f, Math.max(0, cap - e[k]));
     for (const u in t.usa) q = Math.min(q, e[u] / t.usa[u]);
     if (q <= 0) continue;
     for (const u in t.usa) e[u] -= t.usa[u] * q; e[k] += q;

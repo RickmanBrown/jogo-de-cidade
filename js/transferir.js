@@ -36,6 +36,7 @@ function conferirCidade(c) {
   c.cel = c.cel.map(p => {
     if (!p) return null; exige(tem(TIPOS, p.t));
     p.n = inteiro(p.n, 0, TIPOS[p.t].zona ? NIVEL_MAX : NIVEL_OBRA_MAX - 1); p.v = inteiro(p.v, 0, 1e6); p.fogo = inteiro(p.fogo, 0, 1000);
+    if (p.lx !== undefined) p.lx = limitar(Number(p.lx) || 0, 0, SACO_MAX); if (p.cheio !== undefined) p.cheio = Math.max(0, Number(p.cheio) || 0);
     if (p.obra && !(Number.isFinite(p.obra.ini) && Number.isFinite(p.obra.fim))) delete p.obra;
     return p;
   });
@@ -46,15 +47,21 @@ function conferirCidade(c) {
   if (c.regioes) { exige(Array.isArray(c.regioes) && c.regioes.length === 16); c.regioes = c.regioes.map(Boolean); }
   for (const [k, ok] of [['missoes', m => m && tem(MISSOES, m.id)], ['efeitos', e => e && Number.isFinite(e.ate)]]) if (c[k]) c[k] = Array.isArray(c[k]) ? c[k].filter(ok) : [];
   if (c.evento && !tem(EVENTOS, c.evento)) c.evento = null;
+  for (const k of ['sujeira', 'queima']) if (k in c) c[k] = limitar(Number(c[k]) || 0, 0, 1);
+  for (const k of ['bateria', 'linha', 'reciclado', 'mediaLuz', 'prazoLixo', 'prazoEsgoto', 'festaFeita']) if (k in c) c[k] = Number(c[k]) || 0;
+  if (!c.festa || !tem(FESTAS, c.festa.id) || !Number.isFinite(c.festa.ate)) c.festa = null;
+  if (!c.jogo || !RIVAIS[c.jogo.rival] || !['dia', 'nos', 'eles', 'fase'].every(k => Number.isFinite(c.jogo[k]))) c.jogo = null;
+  if (!Array.isArray(c.time) || c.time.length !== 3 || !c.time.every(Number.isFinite)) c.time = [0, 0, 0];
+  if (c.fase && !(tem(FASES, c.fase.id) && Number.isFinite(c.fase.fim))) delete c.fase;
   c.entregas = []; c.chamados = []; // quem estava na rua sai de novo
   c = atualizarSalvo(c);
   // Ensaio: roda algumas horas numa cópia, sem avisos, para ter certeza de que a cidade funciona
-  const antes = [avisar, aoCrescer, aoTerminar, aoCairRaio], copia = JSON.parse(JSON.stringify(c)); avisar = aoCrescer = aoTerminar = aoCairRaio = () => {};
-  try { let a = analisar(copia); for (let k = 0; k < 4; k++) a = passarDia(copia, a); exige(Number.isFinite(a.pop) && Number.isFinite(copia.dinheiro)); } finally { [avisar, aoCrescer, aoTerminar, aoCairRaio] = antes; }
+  const antes = [avisar, aoCrescer, aoTerminar, aoCairRaio, aoGol, aoAcabarFase], copia = JSON.parse(JSON.stringify(c)); avisar = aoCrescer = aoTerminar = aoCairRaio = aoGol = aoAcabarFase = () => {};
+  try { let a = analisar(copia); for (let k = 0; k < 4; k++) a = passarDia(copia, a); exige(Number.isFinite(a.pop) && Number.isFinite(copia.dinheiro)); } finally { [avisar, aoCrescer, aoTerminar, aoCairRaio, aoGol, aoAcabarFase] = antes; }
   return c;
 }
 
-const cidadeAqui = () => cidade && !cidade.falida ? cidade : carregar();
+const cidadeAqui = () => cidade && !cidade.falida && !cidade.fase ? cidade : carregar(); // fases não viajam, só a cidade de quem joga
 async function abrirLevar() {
   const c = cidadeAqui(), d = $('levar'); if (!c) return;
   salvar(); const codigo = await criarCodigo(c), arquivo = () => new File([codigo], `${c.nome.replace(/[^\p{L}\p{N} -]/gu, '') || 'cidade'}.txt`, { type: 'text/plain' });

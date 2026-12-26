@@ -70,6 +70,21 @@ const RECEITAS = {
     nota(A, s, t, { f: 74, ate: 30, dura: 1.6, ataque: 0.03, pico: 0.5 * v }); let q = t + 0.12;
     for (let k = 0; k < 5; k++) { sopro(A, s, q, { f: entre(260, 620), ate: 90, tipo: 'lowpass', dura: entre(1.1, 2), ataque: entre(0.08, 0.3), pico: (0.95 - k * 0.15) * v }); q += entre(0.3, 0.7); }
   },
+  torcida(A, s, t, v) { // o grito de gol: muita gente ao mesmo tempo, com vozes por cima
+    sopro(A, s, t, { f: 620, ate: 900, q: 0.8, dura: 2.6, ataque: 0.18, pico: 0.8 * v }); sopro(A, s, t + 0.05, { f: 1500, ate: 1150, q: 1.1, dura: 2.1, ataque: 0.25, pico: 0.4 * v });
+    for (let k = 0; k < 9; k++) nota(A, s, t + entre(0, 0.35), { f: entre(210, 420), ate: entre(260, 500), tipo: 'sawtooth', dura: entre(1, 1.9), ataque: 0.15, pico: 0.028 * v });
+  },
+  vaia(A, s, t, v) { sopro(A, s, t, { f: 420, ate: 260, q: 0.9, dura: 1.6, ataque: 0.3, pico: 0.5 * v }); for (let k = 0; k < 6; k++) nota(A, s, t + entre(0, 0.3), { f: entre(170, 240), ate: entre(120, 160), tipo: 'sawtooth', dura: 1.3, ataque: 0.2, pico: 0.03 * v }); },
+  murmurio(A, s, t, v) { sopro(A, s, t, { f: 520, ate: 640, q: 0.7, dura: 3.4, ataque: 1.1, pico: 0.32 * v }); if (Math.random() < 0.6) for (let k = 0; k < 6; k++) sopro(A, s, t + 0.7 + [0, 0.32, 0.64, 0.8, 0.96, 1.28][k], { f: 1300, q: 1.4, dura: 0.07, pico: 0.3 * v }); }, // estádio cheio, às vezes com palmas
+  bateria(A, s, t, v) { // dois compassos de samba: surdo, caixa e tamborim
+    const p = 0.115; for (let k = 0; k < 32; k++) { const q = t + k * p; if (k % 8 === 0) nota(A, s, q, { f: 96, ate: 62, dura: 0.24, pico: 0.3 * v }); if (k % 8 === 4) nota(A, s, q, { f: 72, ate: 44, dura: 0.34, pico: 0.55 * v });
+      sopro(A, s, q, { f: 3400, q: 0.8, dura: 0.045, pico: (k % 4 === 3 ? 0.2 : 0.08) * v }); if ([0, 2, 4, 7, 9, 11, 14].includes(k % 16)) nota(A, s, q, { f: 890, ate: 760, tipo: 'triangle', dura: 0.05, pico: 0.17 * v }); }
+  },
+  forro(A, s, t, v) { // sanfona, zabumba e triângulo
+    [392, 440, 494, 587, 494, 440, 392, 330].forEach((f, k) => { nota(A, s, t + k * 0.24, { f, tipo: 'sawtooth', dura: 0.22, ataque: 0.03, pico: 0.075 * v }); nota(A, s, t + k * 0.24, { f: f * 1.5, tipo: 'square', dura: 0.2, ataque: 0.03, pico: 0.025 * v }); });
+    for (let k = 0; k < 16; k++) { const q = t + k * 0.12; nota(A, s, q, { f: 5200, dura: k % 4 === 2 ? 0.13 : 0.03, pico: 0.03 * v }); if (k % 8 === 0 || k % 8 === 3) nota(A, s, q, { f: 105, ate: 58, dura: 0.22, pico: 0.45 * v }); }
+  },
+  sinos(A, s, t, v) { [659, 784, 1047, 988, 784, 880, 659].forEach((f, k) => { nota(A, s, t + k * 0.3, { f, dura: 1.3, pico: 0.13 * v }); nota(A, s, t + k * 0.3, { f: f * 2.76, dura: 0.5, pico: 0.03 * v }); }); },
   buzina(A, s, t, v) { for (const q of [0, 0.2]) for (const f of [415, 523]) nota(A, s, t + q, { f, tipo: 'square', dura: q ? 0.2 : 0.13, pico: 0.06 * v, ataque: 0.01 }); },
   conversa(A, s, t, v) { // duas vozes se revezando, em língua nenhuma
     const vozes = Math.random() < 0.5 ? [118, 205] : [215, 178]; let q = t;
@@ -134,6 +149,8 @@ const Som = (() => {
     if (vez('carro', 2.5, 6.5)) { const x = achar(cena.carros); if (x !== null) { tocar('carro', 0.42 * perto, x); if (Math.random() < 0.1) tocar('buzina', 0.7 * perto, x); } }
     if (cena.socorro.length && vez('sirene', 4, 8)) { const x = achar(cena.socorro); if (x !== null) tocar('sirene', 0.6 * perto, x); }
     if (cena.trens.length && vez('trem', 14, 30)) { const x = achar(cena.trens); if (x !== null) tocar('trem', 0.55 * perto, x); }
+    if (cena.jogo.length && vez('murmurio', 3, 5)) { const x = achar(cena.jogo); if (x !== null) tocar('murmurio', 0.6 * perto, x); }
+    const musica = { carnaval: 'bateria', aniversario: 'bateria', saoJoao: 'forro', natal: 'sinos' }[cena.festa]; if (musica && cena.hora >= 10 && vez(musica, musica === 'sinos' ? 9 : 5, musica === 'sinos' ? 18 : 9)) tocar(musica, 0.5 * perto, entre(-0.4, 0.4));
     if (vez('conversa', 5, 11)) { const x = achar(cena.gente); if (x !== null) tocar('conversa', 0.36 * perto * perto, x); }
     if (!cena.chuva && cena.noite < 0.3 && cena.estacao !== 3 && vez('passaro', cena.estacao === 0 ? 3 : 6, cena.estacao === 0 ? 7 : 14)) tocar('passaro', 0.5, entre(-0.8, 0.8));
     if (!cena.chuva && cena.noite > 0.7 && cena.estacao !== 3 && vez('grilo', 2, 5)) tocar('grilo', 0.6, entre(-0.8, 0.8));

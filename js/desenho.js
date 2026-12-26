@@ -33,7 +33,7 @@ function moverVida(c, a, dt, h) {
   // Horários: pico de carros às 8h e às 18h; de madrugada quase ninguém na rua
   const pico = Math.max(0, 1 - Math.abs(h - 8) / 2, 1 - Math.abs(h - 18) / 2.2), dia = 1 - escuridao(h), f = toque ? 0.65 : 1;
   const madrugada = h < 5.5 ? 0.06 : 1;
-  const querGente = Math.min(180, a.pop / 3.5) * (0.2 + 0.7 * dia + 0.2 * pico) * madrugada * (c.chuva > c.dia ? 0.5 : 1) * f;
+  const querGente = Math.min(180, a.pop / 3.5) * (0.2 + 0.7 * dia + 0.2 * pico) * madrugada * (c.chuva > c.dia ? 0.5 : 1) * f * animo(c);
   moverCarros(c, a, dt, 0.3 + 0.35 * dia + 0.35 * pico);
   if (vias.length > 1) for (let k = 0; k < 2; k++) if (gente.length < querGente) nascer([sortear(vias), sortear(vias)].sort((p, q) => movimento(q) - movimento(p))[0]);
   function movimento(i) { return VIZINHOS[i].reduce((s, j) => { const p = c.cel[j]; return s + (!p || ehChao(p) ? 0 : TIPOS[p.t].cob === 'praca' || (p.t === 'com' && p.n) ? 3 : p.n ? 1 : 0); }, 0); }
@@ -119,6 +119,7 @@ function moverCargas(c, a, agora) {
     const f = agora < q.chega ? (agora - q.sai) / (q.chega - q.sai) : agora < q.chega + 3 ? 1 : 1 - (agora - q.chega - 3) / (q.fim - q.chega - 3), volta = agora > q.chega + 3, cam = volta ? q.cam.slice().reverse() : q.cam;
     const k = noCaminho(cam, 0.5 + limitar(volta ? 1 - f : f, 0, 1) * (cam.length - 1)); if (ehVia(c.cel[k.i])) carga.push({ ...k, socorro: q.tipo, lado: volta ? PISTAS[c.cel[k.i].t][0] : 0.03 });
   }
+  if (a.lixo) moverRondas(c, a, agora);
   for (const l of a.linhas) {
     const s = posicaoDoTrem(l, agora), levando = c.entregas.filter(e => e.pernas.length > 1 && e.pernas[1].linha === l.rota[0] && agora >= e.pernas[1].ini - 1 && agora < e.pernas[1].fim + 1);
     for (let k = 0; k < l.vagoes; k++) {
@@ -160,6 +161,7 @@ const CAMADAS = {
   poluicao: { nome: 'Poluição', de: 'Limpo', ate: 'Poluído', f: (c, a, i) => a.poluicao[i] / 50, cores: ['#dff0d2', '#c99a4b', '#5a2f3b'] },
   servicos: { nome: 'Serviços', de: 'Nenhum', ate: 'Todos', f: (c, a, i) => Object.values(a.cob).filter(m => m[i] > 0).length / 5, cores: ['#eceae2', '#7fb0e8', '#1f3f94'] },
   rede: { nome: 'Energia e água', de: 'Falta', ate: 'Tem', f: (c, a, i) => c.cel[i] && !ehChao(c.cel[i]) && !TIPOS[c.cel[i].t].semRede ? (a.energia[i] + a.agua[i]) / 2 : null, cores: ['#d9483b', '#f3d35c', '#2f9e55'] },
+  lixo: { nome: 'Coleta de lixo', de: 'Acumulado', ate: 'Em dia', f: (c, a, i) => { const p = c.cel[i]; return !p || !TIPOS[p.t].zona ? (a.coleta[i] ? 0.86 : null) : p.lx > 1 ? 0 : a.recolhido[i] ? 1 : a.coleta[i] ? 0.6 : 0.3; }, cores: ['#d9483b', '#f3d35c', '#2f9e55'] },
 };
 const corCamada = (cores, v) => v < 0.5 ? misturar(cores[0], cores[1], limitar(v, 0, 1) * 2) : misturar(cores[1], cores[2], limitar(v, 0, 1) * 2 - 1);
 
@@ -451,7 +453,7 @@ function desenharCena(canvas, c, a, tempo, extra) {
       if ((emX || emY) && p.t === 'avenida' && (x + y) % 2) colar('canteiro', q => arvore(q, 0.5, 0.5, 0.6, '#4f9f50'), px, py);
       if (a.alagado[i]) { g.globalAlpha = 0.72 * a.alagado[i]; losango(px, py, '#5f7a80'); g.globalAlpha = a.alagado[i]; g.strokeStyle = 'rgba(226,238,242,.55)'; g.lineWidth = 0.8; g.beginPath(); for (let k = 0; k < 3; k++) { const f = calmo ? 0.5 : (tempo * 0.5 + k / 3 + i * 0.17) % 1, u = px - 15 + (i * 7 + k * 13) % 30, v = py - 6 + (i * 5 + k * 5) % 12, r = 1 + f * 6; g.moveTo(u + r, v); g.ellipse(u, v, r, r / 2, 0, 0, 7); } g.stroke(); g.globalAlpha = 1; }
       const l = naVia.get(i), sinal = z > 0.5 && naVista.get(i);
-      if (l) { l.sort((p, q) => p[1] - q[1]); for (const [ax, ay, k, tipo] of l) { g.save(); g.translate(px + ax, py + ay); if (tipo === 1) pedestre(g, k, tempo, n, extra.chuva); else if (tipo === 2 && k.socorro) { const d = k.t < 0.5 ? k.ent : k.sai, luz = !calmo && Math.floor(tempo * 2.5) % 2; veiculo(g, 'socorro' + d + k.socorro + luz, q => pintarSocorro(q, d, k.socorro, luz), n); } else if (tipo === 2) veiculo(g, 'caminhao' + (k.t < 0.5 ? k.ent : k.sai) + k.item, q => pintarCaminhao(q, k.t < 0.5 ? k.ent : k.sai, k.item), n); else if (tipo === 3) veiculo(g, 'vagao' + k.d + k.tipo + k.item, q => pintarVagao(q, k.d, k.tipo, k.item), n); else carro(g, k, n); g.restore(); } }
+      if (l) { l.sort((p, q) => p[1] - q[1]); for (const [ax, ay, k, tipo] of l) { g.save(); g.translate(px + ax, py + ay); if (tipo === 1) pedestre(g, k, tempo, n, extra.chuva); else if (tipo === 2 && k.gari) pintarCaminhao(g, k.t < 0.5 ? k.ent : k.sai, 'moveis'); else if (tipo === 2 && k.socorro) { const d = k.t < 0.5 ? k.ent : k.sai, luz = !calmo && Math.floor(tempo * 2.5) % 2; veiculo(g, 'socorro' + d + k.socorro + luz, q => pintarSocorro(q, d, k.socorro, luz), n); } else if (tipo === 2) veiculo(g, 'caminhao' + (k.t < 0.5 ? k.ent : k.sai) + k.item, q => pintarCaminhao(q, k.t < 0.5 ? k.ent : k.sai, k.item), n); else if (tipo === 3) veiculo(g, 'vagao' + k.d + k.tipo + k.item, q => pintarVagao(q, k.d, k.tipo, k.item), n); else carro(g, k, n); g.restore(); } }
       if (p.tr && z > 0.4) { const x = !!(mascaraTrilho(c, i) & 5), f = trancados.has(i); colar('cancela' + x + f, q => pintarCancela(q, x, f), px, py); }
       if (sinal && sinal.sinal && ehVia(p)) { const v = verdeEmX(i); colar('sinal' + v, q => pintarSemaforo(q, v), px, py); }
       continue;
@@ -472,7 +474,7 @@ function desenharCena(canvas, c, a, tempo, extra) {
     if (p.fogo) fogo(g, tempo, i);
     else if (!pedido && !(TIPOS[p.t].zona && p.n === 0 && a.rede[i] >= 0) && !(TIPOS[p.t].semRede && !TIPOS[p.t].transporte)) {
       const t = TIPOS[p.t], produz = t.energia || t.agua || p.t === 'ponto', alt = alturaDe(p);
-      if (a.rede[i] < 0) aviso(g, alt, 'rua', tempo); else if (!produz && !a.energia[i]) aviso(g, alt, 'luz', tempo); else if (!produz && !a.agua[i]) aviso(g, alt, 'agua', tempo);
+      if (a.rede[i] < 0) aviso(g, alt, 'rua', tempo); else if (!produz && !a.energia[i]) aviso(g, alt, 'luz', tempo); else if (!produz && !a.agua[i]) aviso(g, alt, 'agua', tempo); else if (p.lx > 2) aviso(g, alt, 'lixo', tempo);
     }
     if (i === extra.selecao) { const y0 = -alturaDe(p) - 20 + (calmo ? 0 : Math.sin(tempo * 4) * 3); poli(g, [[-7, y0 - 9], [7, y0 - 9], [0, y0]], '#ffd02e'); }
     g.restore();
@@ -501,6 +503,7 @@ function efeitosDaTela(g, c, L, A, tempo, extra, n) {
   const camada = false, h = extra.hora;
   if (!V3.ok) { const d = crepusculo(h); if (d) { g.fillStyle = `rgba(236,132,66,${0.16 * d})`; g.fillRect(0, 0, L, A); } }
   if (!camada && !calmo && n < 0.3 && !extra.chuva) passaros(g, L, A, tempo);
+  const enfeite = enfeiteDe(c); if (!calmo && enfeite === 'carnaval') confete(g, L, A, tempo, ['#ff3fa0', '#ffd02e', '#2fd0c4', '#8a5cff', '#ff7a2e'], (toque ? 34 : 60) * c.festa.tam / 2);
   if (!camada && !calmo) particulas(g, L, A, tempo, extra.chuva);
   if (extra.chuva && !camada && estacao !== 3) {
     const forte = c.tempestade > c.dia; g.fillStyle = forte ? 'rgba(34,46,70,.26)' : 'rgba(52,72,104,.11)'; g.fillRect(0, 0, L, A);
@@ -531,6 +534,9 @@ function relampago(g, L, A, tempo) {
 }
 
 // Pétalas na primavera, folhas no outono e neve no inverno
+function confete(g, L, A, tempo, cores, n) {
+  for (let k = 0; k < n; k++) { const v = 34 + k % 6 * 11, x = (k * 151.7 + Math.sin(tempo * 1.4 + k) * 26) % (L + 40) - 20, y = (k * 89.3 + tempo * v) % (A + 40) - 20; g.fillStyle = cores[k % cores.length]; g.save(); g.translate(x, y); g.rotate(tempo * 2 + k); g.fillRect(-3, -1.6 * Math.abs(Math.cos(tempo * 3 + k)) - 0.4, 6, 3.2 * Math.abs(Math.cos(tempo * 3 + k)) + 0.8); g.restore(); }
+}
 function particulas(g, L, A, tempo, chuva) {
   const n = [12, 0, 18, chuva ? 130 : 26][estacao] * (toque ? 0.6 : 1);
   for (let k = 0; k < n; k++) {
@@ -632,10 +638,11 @@ function balaoDeSocorro(g, altura, tipo, tempo) {
 }
 function aviso(g, altura, tipo, tempo) {
   const y = -altura - 12 + (calmo ? 0 : Math.sin(tempo * 3) * 2);
-  g.fillStyle = { luz: '#ffd02e', agua: '#3f9bdc', rua: '#e2473c' }[tipo]; g.strokeStyle = '#fff'; g.lineWidth = 1.8; g.beginPath(); g.arc(0, y, 9, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = { luz: '#ffd02e', agua: '#3f9bdc', rua: '#e2473c', lixo: '#7a5a34' }[tipo]; g.strokeStyle = '#fff'; g.lineWidth = 1.8; g.beginPath(); g.arc(0, y, 9, 0, 7); g.fill(); g.stroke();
   g.fillStyle = tipo === 'luz' ? '#3a2e00' : '#fff'; g.beginPath();
   if (tipo === 'luz') { g.moveTo(2, y - 6); g.lineTo(-4, y + 1); g.lineTo(-0.5, y + 1); g.lineTo(-2, y + 6); g.lineTo(4, y - 1); g.lineTo(0.5, y - 1); }
   else if (tipo === 'agua') { g.moveTo(0, y - 6); g.quadraticCurveTo(8, y + 4, 0, y + 5); g.quadraticCurveTo(-8, y + 4, 0, y - 6); }
+  else if (tipo === 'lixo') { g.moveTo(-1.6, y - 5.4); g.lineTo(1.6, y - 5.4); g.lineTo(0.8, y - 3); g.quadraticCurveTo(6, y - 0.5, 4.4, y + 4.6); g.lineTo(-4.4, y + 4.6); g.quadraticCurveTo(-6, y - 0.5, -0.8, y - 3); g.closePath(); } // saco amarrado
   else { g.rect(-1.3, y - 5, 2.6, 6); g.rect(-1.3, y + 3, 2.6, 2.6); }
   g.fill();
 }

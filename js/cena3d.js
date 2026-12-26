@@ -57,7 +57,7 @@ const VS_CHAO = `#version 300 es
 layout(location=0) in vec2 aQ; uniform mat4 uVP; out vec3 vW; void main() { vW = vec3((aQ * 400. - 160.) * ${MX}, -.6); gl_Position = uVP * vec4(vW, 1.); }`;
 const FS_CHAO = `#version 300 es
 ${LUZ_GLSL}
-in vec3 vW; uniform sampler2D uMapa; uniform vec3 uGrama[3]; uniform float uNeve, uFlores; uniform vec3 uNevoa; out vec4 cor;
+in vec3 vW; uniform sampler2D uMapa; uniform vec3 uGrama[3]; uniform float uNeve, uFlores, uSujeira; uniform vec3 uNevoa; out vec4 cor;
 float r(vec2 p) { return texture(uRuido, p).r; }
 void main() {
   vec2 T = vW.xy / ${MX}; float n1 = r(T * .0013), n2 = r(T * .006 + .3), n3 = r(T * .035), n4 = r(T * .23);
@@ -75,12 +75,13 @@ void main() {
     float t = uTempo, o1 = r(T * vec2(.011, .02) + t * vec2(.0021, .0012)), o2 = r(T * vec2(.021, .013) - t * vec2(.0016, .0024)), o3 = r(T * vec2(.05, .085) + t * vec2(.004, -.003)), onda = o1 + o2 - 1.;
     vec3 nn = normalize(vec3(onda * .5, (o2 - o1) * .5, 1.));
     vec3 raso = mix(vec3(.42, .82, .78), vec3(.36, .92, .87), mar), medio = mix(vec3(.2, .62, .72), vec3(.07, .68, .82), mar), fim = mix(vec3(.13, .48, .64), vec3(.03, .36, .68), mar);
-    float d = smoothstep(.5, .96, m); vec3 a = mix(raso, medio, smoothstep(0., .8, d)); a = mix(a, fim, smoothstep(1.2, 6., fundo + n2 * 1.5 - .75) * mix(.6, 1., mar)); a *= 1. + onda * .2 + (o3 - .5) * .1; a = mix(a, vec3(.75, .87, .92), uNeve * .28);
+    float d = smoothstep(.5, .96, m); vec3 a = mix(raso, medio, smoothstep(0., .8, d)); a = mix(a, fim, smoothstep(1.2, 6., fundo + n2 * 1.5 - .75) * mix(.6, 1., mar)); a *= 1. + onda * .2 + (o3 - .5) * .1; a = mix(a, mix(vec3(.42, .33, .16), vec3(.36, .37, .15), smoothstep(.4, .6, n2)) * (.95 + onda * .3), min(1., uSujeira * 1.15) * mix(.92, .92 * smoothstep(7., .5, fundo), mar)); // esgoto: marrom no rio e perto da praia
+    a = mix(a, vec3(.75, .87, .92), uNeve * .28);
     a = mix(molhada, a, smoothstep(.5, .57, m) * .9 + .1); c = a; luz = iluminar(c, nn, vW);
     float vai = sin(t * .9 + n2 * 14. + n1 * 9.) * .5 + .5; float beira = 1. - smoothstep(.0, .05, abs(m - .53 - vai * .05 - (o3 - .5) * .03)); // espuma que vai e volta na areia
     float crista = sin(fundo * 4.6 + t * .8 + n2 * 9. + onda * 4.); float linhas = smoothstep(.9, .99, crista) * smoothstep(2.6, .4, fundo) * smoothstep(.4, .62, o1) * mar;
     float luzDia = mix(1., .32, uNoite); luz = mix(luz, vec3(.98, 1., 1.) * luzDia, clamp(beira * (.35 + .5 * mar) + linhas * .7, 0., .92));
-    luz += vec3(1., .97, .85) * smoothstep(1.34, 1.5, o3 + o1) * .4 * luzDia * smoothstep(.6, .8, m) * (1. - uNublado * .4); // brilho do sol
+    luz += vec3(1., .97, .85) * smoothstep(1.34, 1.5, o3 + o1) * .4 * luzDia * smoothstep(.6, .8, m) * (1. - uNublado * .4) * (1. - uSujeira * .8); // brilho do sol
   } else luz = iluminar(c, vec3(0., 0., 1.), vW);
   float longe = max(max(-T.x, T.x - ${TAM}.), max(-T.y, T.y - ${TAM}.)); cor = vec4(mix(luz, uNevoa, smoothstep(12., 85., longe)), 1.);
 }`;
@@ -217,7 +218,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
     if (ehChao(p)) {
       pisos.push(x, y, 0, pisoDe(p, i), 1, 1, 1, 1); const mk = ehVia(p) ? mascaraVia(c, i) : mascaraTrilho(c, i);
       if (agua) por3D(malha('ponte' + mk, (w, G) => ponte3D(G, mk)), cx, cy); if (camada) continue;
-      const po = posteAqui(c, i, x, y); if (po) por3D(malha('poste' + po, (w, G) => poste3D(G, po === 1)), cx, cy, 0, 0, 1, 1, a.escuro[i]);
+      const po = posteAqui(c, i, x, y); if (po && z > 0.3) enfeitarCena(c, i, p, cx, cy, po); if (po) por3D(malha('poste' + po, (w, G) => poste3D(G, po === 1)), cx, cy, 0, 0, 1, 1, a.escuro[i]);
       if (p.t === 'avenida' && (x + y) % 2 && [5, 1, 4, 10, 2, 8].includes(mk)) por3D(malha('canteiro3', w => arvore(w, 0.5, 0.5, 0.6, '#4f9f50')), cx, cy);
       if (p.t === 'expressa' && [5, 1, 4, 10, 2, 8].includes(mk)) por3D(malha('mureta', (w, G) => G.caixa(0, 0.485, 1, 0.515, 0, 3.4, '#e0ddd2')), cx, cy, 0, [5, 1, 4].includes(mk) ? 0 : 1.5708);
       if (p.tr) { const e = !!(mascaraTrilho(c, i) & 5), f = trancados.has(i); por3D(malha('cancela' + e + f, w => pintarCancela(w, e, f)), cx, cy); }
@@ -227,6 +228,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
     }
     if (p.obra) { if (camada) por3D(malhaPredio(p.t, p.n, p.v), cx, cy, 0, 0, 1, baixo, 0, cinza); else obra3D(c, p, i, cx, cy, t, fr, a); noFrente.push([i, px, py, p]); continue; }
     por3D(malhaPredio(p.t, p.n, p.v), cx, cy, 0, 0, 1, baixo, a.escuro[i] || (TIPOS[p.t].zona && !p.n) ? 1 : 0, cinza); if (camada) continue;
+    if (p.lx > 1 && p.n) { const s = p.lx > 3.5 ? 3 : p.lx > 2 ? 2 : 1; por3D(malha('sacos' + s, (w, G) => sacos3D(G, s)), cx, cy); } if (!TIPOS[p.t].zona) enfeitarCena(c, i, p, cx, cy, 0, z < 0.3);
     if (TIPOS[p.t].zona && !p.n) por3D(malha('aVenda' + p.t, (w, G) => placaVenda3D(G, COR_ZONA[p.t])), cx, cy);
     if (p.t === 'eolica' || p.t === 'eolicaMar') { const k = Math.floor(((t * 1.6 + i) % 2.0944) / 2.0944 * 16); por3D(malha('helice' + k, (w, G) => helice3D(G, k / 16 * 2.0944)), cx, cy); }
     if (p.t === 'roda') { const k = a.energia[i] ? Math.floor(((t * 0.12) % 0.628) / 0.628 * 12) : 0; por3D(malha('rodaG' + k, w => rodaGigante(w, k / 12 * 0.628, 1)), cx, cy); }
@@ -237,8 +239,8 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   if (!camada) {
     const naRua = (k, m, lado, d = 0) => { if (!c.cel[k.i] || !m) return; const [x, y, an] = lugarNaVia(k, lado); por3D(m, x, y, 0.4, an + d); }, visto = new Set(vistos.map(q => q[0]));
     if (z > 0.28) {
-      for (const k of carros) if (visto.has(k.i)) { const m = k.onibus ? 3 : k.modelo, cor = k.onibus ? '#ffb61f' : m === 2 ? '#ffffff' : k.cor; naRua(k, malha('carro' + m + cor, (w, G) => carro3D(G, m, cor)), k.lado); }
-      for (const k of carga) if (visto.has(k.i)) { const luz = !calmo && Math.floor(tempo * 2.5) % 2; naRua(k, k.socorro ? malha('socorro' + k.socorro + luz, w => pintarSocorro(w, 0, k.socorro, luz), true) : malha('caminhao' + k.item, w => pintarCaminhao(w, 0, k.item), true), k.lado); }
+      for (const k of carros) if (visto.has(k.i)) { if (k.onibus && enfeiteDe(c) === 'carnaval') { const l = calmo ? 0 : Math.floor(tempo * 3) % 3; naRua(k, malha('trio' + l, (w, G) => trio3D(G, l)), k.lado); continue; } const m = k.onibus ? 3 : k.modelo, cor = k.onibus ? '#ffb61f' : m === 2 ? '#ffffff' : k.cor; naRua(k, malha('carro' + m + cor, (w, G) => carro3D(G, m, cor)), k.lado); }
+      for (const k of carga) if (visto.has(k.i)) { if (k.gari) { naRua(k, malha('gari', (w, G) => gari3D(G)), k.lado); continue; } const luz = !calmo && Math.floor(tempo * 2.5) % 2; naRua(k, k.socorro ? malha('socorro' + k.socorro + luz, w => pintarSocorro(w, 0, k.socorro, luz), true) : malha('caminhao' + k.item, w => pintarCaminhao(w, 0, k.item), true), k.lado); }
     }
     for (const k of trens) if (visto.has(k.i)) naRua(k, malha('vagao' + k.tipo + k.item, w => pintarVagao(w, 0, k.tipo, k.item), true), 0, k.d === (k.t < 0.5 ? k.ent : k.sai) ? 0 : Math.PI);
     if (z > 0.7) for (const k of gente) if (visto.has(k.i)) { const via = c.cel[k.i], f = via && via.t === 'avenida' ? 0.445 : via && via.t === 'expressa' ? 0.475 : 0.42, passo = calmo ? 1 : Math.floor(tempo * 7 + k.fase) % 4, ch = !!extra.chuva && estacao !== 3; naRua(k, malha('gente' + k.tipo + passo + ch, (w, G) => pessoa3D(G, k.tipo, passo, ch)), k.lado * f); }
@@ -275,7 +277,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   // 2. Cena
   const vp = matrizDaCamera(L, A), nevoa = mistura3(NEVOA_3D[estacao], [0.09, 0.12, 0.24], n * 0.92); gl.viewport(0, 0, V3.tela.width, V3.tela.height); gl.clearColor(...nevoa, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const usar = ({ p, u }) => { gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniformMatrix4fv(u.uParaSol, false, V3.paraSol); gl.uniform3fv(u.uSol, dir); gl.uniform3fv(u.uSolCor, sol); gl.uniform3fv(u.uCeu, ceu); gl.uniform3fv(u.uSolo, solo); gl.uniform1f(u.uNoite, n); gl.uniform1f(u.uTempo, t % 3000); gl.uniform1f(u.uNublado, camada || calmo ? 0 : 0.3); gl.uniform1f(u.uTexel, 1 / V3.lado); return u; };
-  let u = usar(V3.pChao); gl.uniform3fv(u.uGrama, CORES_GRAMA[estacao].flat()); gl.uniform1f(u.uNeve, estacao === 3 ? 1 : 0); gl.uniform1f(u.uFlores, estacao === 0 ? 1 : 0); gl.uniform3fv(u.uNevoa, nevoa); gl.bindVertexArray(V3.vChao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  let u = usar(V3.pChao); gl.uniform3fv(u.uGrama, CORES_GRAMA[estacao].flat()); gl.uniform1f(u.uNeve, estacao === 3 ? 1 : 0); gl.uniform1f(u.uFlores, estacao === 0 ? 1 : 0); gl.uniform1f(u.uSujeira, c.sujeira || 0); gl.uniform3fv(u.uNevoa, nevoa); gl.bindVertexArray(V3.vChao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   usar(V3.pPiso); gl.bindVertexArray(V3.vQuad); if (pisos.length) { ligar(oPisos); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pisos.length / 8); }
   u = usar(V3.pMalha); gl.uniform1f(u.uAlfa, 1); gl.uniform3f(u.uTinta, 1, 1, 1); pecas(false);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -297,7 +299,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
       const pedido = pedidos.get(i), tp = TIPOS[p.t], alt = alturaDe(p); g.save(); g.translate(px, py); if (pedido) balaoDeSocorro(g, alt, pedido, tempo);
       for (const [x, y, h] of FUMACAS[p.t] || []) fumaca(g, P(x, y, h), tempo, i + x * 9); if (p.t === 'carvao') { fumaca(g, P(0.2, 0.22, 82), tempo, i); fumaca(g, P(0.5, 0.16, 82), tempo, i + 3); } if (p.t === 'ind' && p.n > 4) fumaca(g, P(0.42, 0.16, 58), tempo, i);
       if (p.t === 'farol' && n > 0.3) { const f = tempo * 0.7, [q, w] = P(0.56, 0.5, 72); g.globalCompositeOperation = 'lighter'; for (const s of [0, Math.PI]) { const e = Math.cos(f + s), v = Math.sin(f + s) * 0.5, l = g.createLinearGradient(q, w, q + e * 190, w + v * 190); l.addColorStop(0, `rgba(255,240,190,${0.5 * n})`); l.addColorStop(1, 'rgba(255,240,190,0)'); g.fillStyle = l; g.beginPath(); g.moveTo(q, w); g.lineTo(q + e * 190 - v * 34, w + v * 190 + e * 17); g.lineTo(q + e * 190 + v * 34, w + v * 190 - e * 17); g.closePath(); g.fill(); } g.globalCompositeOperation = 'source-over'; }
-      if (p.fogo) fogo(g, tempo, i); else if (!pedido && !(tp.zona && !p.n && a.rede[i] >= 0) && !(tp.semRede && !tp.transporte)) { const faz = tp.energia || tp.agua || p.t === 'ponto'; if (a.rede[i] < 0) aviso(g, alt, 'rua', tempo); else if (!faz && !a.energia[i]) aviso(g, alt, 'luz', tempo); else if (!faz && !a.agua[i]) aviso(g, alt, 'agua', tempo); }
+      if (p.fogo) fogo(g, tempo, i); else if (!pedido && !(tp.zona && !p.n && a.rede[i] >= 0) && !(tp.semRede && !tp.transporte)) { const faz = tp.energia || tp.agua || p.t === 'ponto'; if (a.rede[i] < 0) aviso(g, alt, 'rua', tempo); else if (!faz && !a.energia[i]) aviso(g, alt, 'luz', tempo); else if (!faz && !a.agua[i]) aviso(g, alt, 'agua', tempo); else if (p.lx > 2) aviso(g, alt, 'lixo', tempo); }
       if (i === extra.selecao) { const y0 = -alt - 20 + (calmo ? 0 : Math.sin(tempo * 4) * 3); g.fillStyle = '#ffd02e'; g.beginPath(); g.moveTo(-8, y0 - 10); g.lineTo(8, y0 - 10); g.lineTo(0, y0); g.fill(); } g.restore();
     }
     girarP = false; placasVenda(g, c, z);

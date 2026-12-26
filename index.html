@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Jogo de Cidade</title>
-<meta name="claude:search" content="Jogo de construir e administrar uma cidade, no estilo dos clássicos city builders. A pessoa abre ruas, marca zonas, cuida de energia, água, trânsito e orçamento, cumpre missões dos moradores e decide acontecimentos. Casas sobem até o nível 14 e viram arranha-céus, com obras em etapas e materiais feitos em fazendas, minas e metalúrgicas. Dá para comprar terrenos e crescer até o mar. Tem quatro estações do ano e sons da cidade. Prédios em 3D e câmera que gira, com dia e noite, sombras, trânsito e pedestres. Funciona no celular e no computador.">
+<meta name="claude:search" content="Jogo de construir e administrar uma cidade, no estilo dos clássicos city builders. A pessoa abre ruas, marca zonas, cuida de energia, água, trânsito e orçamento, cuida do lixo e do esgoto, cumpre missões dos moradores e decide acontecimentos. Há festas do ano, dia de jogo no estádio e fases prontas com metas e prazo. Casas sobem até o nível 14 e viram arranha-céus, com obras em etapas e materiais feitos em fazendas, minas e metalúrgicas. Dá para comprar terrenos e crescer até o mar. Tem quatro estações do ano e sons da cidade. Prédios em 3D e câmera que gira, com dia e noite, sombras, trânsito e pedestres. Funciona no celular e no computador.">
 <meta name="theme-color" content="#262b31">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Cidade">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
@@ -20,8 +20,8 @@
     <div class="dado"><span>Moradores</span><b id="pop"></b><i id="proximo"></i></div>
     <div class="dado"><span>Satisfação</span><b id="feliz"></b><i id="desemprego"></i></div>
     <button class="dado" id="verTransito" title="Mostrar o trânsito no mapa"><span>Trânsito</span><b id="transito"></b><i id="lotacao"></i></button>
-    <button class="dado" id="verRede" title="Mostrar quem tem energia e água"><span>Energia</span><b id="energia"></b><div class="medidor"><div id="mEnergia"></div></div></button>
-    <button class="dado" id="verRede2" title="Mostrar quem tem energia e água"><span>Água</span><b id="agua"></b><div class="medidor"><div id="mAgua"></div></div></button>
+    <button class="dado" id="verRede" title="Abrir o painel de energia"><span>Energia</span><b id="energia"></b><div class="medidor"><div id="mEnergia"></div></div></button>
+    <button class="dado" id="verRede2" title="Água, esgoto e lixo"><span>Água</span><b id="agua"></b><div class="medidor"><div id="mAgua"></div></div></button>
   </div>
   <div class="tempo">
     <div class="relogio"><svg id="astro" viewBox="0 0 24 24" aria-hidden="true"></svg><div><b id="hora"></b><small id="data"></small></div></div>
@@ -72,6 +72,8 @@
     <button type="submit" id="btFundar" class="principal">Fundar cidade</button>
     <p id="avisoApagar" hidden>Fundar uma nova cidade apaga a que está salva.</p>
   </form>
+  <button id="btVoltar" class="secundario largo" hidden></button>
+  <button id="btFases" class="fasesNoMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.2 6.7.8-5 4.6 1.4 6.7L12 17.4l-6 3.4 1.4-6.7-5-4.6 6.7-.8z"/></svg><span>Fases prontas<small>Resolva o problema de uma cidade antes do prazo</small></span></button>
   <div class="viagem"><button id="btLevar" class="secundario" hidden>Levar para outro aparelho</button><button id="btTrazer" class="secundario">Trazer uma cidade</button></div>
 </dialog>
 <dialog id="evento"></dialog>
@@ -79,6 +81,8 @@
 <dialog id="estoque"></dialog>
 <dialog id="falencia"></dialog>
 <dialog id="levar"></dialog>
+<dialog id="painel"></dialog>
+<div id="placar" hidden></div>
 <div id="deitar" hidden><svg viewBox="0 0 120 90" aria-hidden="true"><g class="aparelho"><rect x="42" y="12" width="36" height="66" rx="6"/><path d="M56 71h8"/></g></svg><b>Vire o celular de lado</b><p>Deitado, cabe muito mais cidade na tela.</p><button id="ficarEmPe">Jogar em pé</button></div>
 
 <script src="js/dados.js"></script>
@@ -86,15 +90,20 @@
 <script src="js/recursos.js"></script>
 <script src="js/entregas.js"></script>
 <script src="js/emergencia.js"></script>
+<script src="js/saneamento.js"></script>
 <script src="js/missoes.js"></script>
+<script src="js/festas.js"></script>
+<script src="js/fases.js"></script>
 <script src="js/predios.js"></script>
 <script src="js/construcoes.js"></script>
 <script src="js/lazer.js"></script>
 <script src="js/desenho.js"></script>
 <script src="js/modelos.js"></script>
+<script src="js/usinas.js"></script>
 <script src="js/cena3d.js"></script>
 <script src="js/sons.js"></script>
 <script src="js/interface.js"></script>
 <script src="js/transferir.js"></script>
+<script src="js/paineis.js"></script>
 </body>
 </html>

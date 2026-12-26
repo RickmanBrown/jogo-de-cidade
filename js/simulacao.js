@@ -57,7 +57,11 @@ function atualizarSalvo(c) {
   }
   if (c.cel.length < TAM * TAM) ampliarCidade(c);
   c.regioes ??= Array.from({ length: 16 }, (_, r) => [5, 6, 9, 10].includes(r)); c.estoque ??= { ...ESTOQUE_INICIAL };
-  c.entregas ??= []; c.chamados ??= []; c.atendidos ??= 0; c.tempestade ??= 0; c.alagadas ??= []; c.apagao ??= null; c.humor ??= 0; c.efeitos ??= []; c.missoes ??= []; c.feitas ??= 0; c.evento ??= null; c.chuva ??= 0;
+  c.entregas ??= []; c.chamados ??= []; c.atendidos ??= 0; c.tempestade ??= 0; c.alagadas ??= []; c.apagao ??= null; c.humor ??= 0; c.efeitos ??= [];
+  // Quem já tinha usinas solares antes de existir noite ganha uma linha extra com a cidade vizinha
+  c.linha ??= Math.round(c.cel.reduce((s, p) => s + (p && p.t === 'solar' ? TIPOS.solar.energia * (1 + 0.5 * p.n) : 0), 0));
+  c.bateria ??= 0; c.mediaLuz ??= 0; c.queima ??= 0; c.prazoLixo ??= -1; c.prazoEsgoto ??= -1; c.sujeira ??= 0; c.reciclado ??= 0; c.jogo ??= null; c.time ??= [0, 0, 0]; c.festa ??= null; c.festaFeita ??= 0;
+  c.missoes ??= []; c.feitas ??= 0; c.evento ??= null; c.chuva ??= 0;
   c.proxMissao ??= c.dia + 5; c.proxEvento ??= c.dia + 40;
   return c;
 }
@@ -235,14 +239,14 @@ function analisar(c) {
     fluxo: novo(), lotacao: novo(), atraso: novo(), semCaminho: new Uint8Array(N), transito: 0,
     poluicao: novo(), valor: novo(), feliz: novo(),
     pop: 0, vagasCom: 0, vagasInd: 0, felicidade: 50,
-    energiaTotal: 0, energiaUso: 0, aguaTotal: 0, aguaUso: 0, alegria: 0, turismo: 0, exporta: 0, produtores: [], obras: 0, conta: {}, gastos: {}, trilhos: [], estacoes: [], linhas: [], comida: c.estoque.alimentos + c.estoque.peixe > 0.5,
+    energiaTotal: 0, energiaUso: 0, aguaTotal: 0, aguaUso: 0, alegria: 0, turismo: 0, exporta: 0, produtores: [], obras: 0, conta: {}, gastos: {}, porFonte: {}, arenas: [], semLuz: 0, trilhos: [], estacoes: [], linhas: [], comida: c.estoque.alimentos + c.estoque.peixe > 0.5,
   };
 
   // 1. Ruas conectadas formam uma rede
   for (let s = 0; s < N; s++) {
     if (!ehVia(c.cel[s]) || a.rede[s] >= 0) continue;
     const id = a.redes.length, pilha = [s];
-    a.redes.push({ energia: 0, agua: 0, usoE: 0, usoA: 0, tam: 0 });
+    a.redes.push({ energia: 0, agua: 0, usoE: 0, usoA: 0, tam: 0, usinas: 0, guarda: 0, pot: 0 });
     a.rede[s] = id;
     while (pilha.length) {
       const i = pilha.pop(), x = i % TAM, y = (i - x) / TAM; a.redes[id].tam++;
@@ -275,24 +279,29 @@ function analisar(c) {
     if (TIPOS[p.t].noMar && maior >= 0) a.rede[i] = maior; // cabo submarino
     predios.push(i);
     const t = TIPOS[p.t], r = a.redes[a.rede[i]];
-    const gera = (t.energia || 0) * (p.t === 'solar' ? estacao.solar : 1) * forca(p), fonte = (t.agua || 0) * forca(p);
-    if (r) { r.energia += gera; r.agua += fonte; }
+    const gera = t.energia ? t.energia * rendimento(c, p.t) * forca(p) : 0, fonte = (t.agua || 0) * forca(p) * (t.beiraAgua ? 1 - 0.35 * c.sujeira : 1);
+    if (r) { r.energia += gera; r.agua += fonte; if (t.energia) r.usinas++; if (t.guardaLuz) { r.guarda += t.guardaLuz * forca(p); r.pot += t.potLuz * forca(p); } }
+    if (gera) { const k = fonteDe(p.t); a.porFonte[k] = (a.porFonte[k] || 0) + gera; }
+    if (ESTADIOS[p.t] && r) a.arenas.push(i);
     a.energiaTotal += gera; a.aguaTotal += fonte;
   }
   const fe = fator(c, 'energia'), fa = fator(c, 'agua');
   for (const r of a.redes) { r.energia *= fe; r.agua *= fa; }
-  a.energiaTotal *= fe; a.aguaTotal *= fa;
+  a.energiaTotal *= fe; a.aguaTotal *= fa; a.fatorLuz = fe;
+  // O consumo de energia muda com a hora; a água, não
+  const hora = estacao.consumo * (1 + (pedidoNaHora(horaDe(c)) - 1) * realismo(c)), pede = new Float32Array(a.redes.length), usoDe = p => TIPOS[p.t].zona ? CONSUMO[p.t][p.n] : TIPOS[p.t].energia || TIPOS[p.t].agua || TIPOS[p.t].semRede ? 0 : 3;
+  for (const i of predios) if (a.rede[i] >= 0) pede[a.rede[i]] += usoDe(c.cel[i]) * hora;
+  completarEnergia(c, a, pede);
   // 3. Distribui energia e água; quem passa da capacidade fica sem
   for (const i of predios) {
     const p = c.cel[i], t = TIPOS[p.t], r = a.redes[a.rede[i]];
     // Terreno vazio pede um pouquinho, para só brotar prédio onde há sobra.
-    const uso = t.zona ? CONSUMO[p.t][p.n] : t.energia || t.agua || t.semRede ? 0 : 3;
-    const usoE = uso * estacao.consumo;
+    const uso = usoDe(p), usoE = uso * hora;
     a.energiaUso += usoE; a.aguaUso += uso;
     if (!r) continue;
     r.usoE += usoE; r.usoA += uso;
     const folga = t.zona && p.n === 0 ? 4 : 0;
-    a.energia[i] = r.energia > 0 && r.usoE + folga <= r.energia ? 1 : 0;
+    a.energia[i] = r.energia > 0 && r.usoE + folga <= r.energia + 0.01 ? 1 : 0; if (uso && !a.energia[i] && !(t.zona && !p.n)) a.semLuz++;
     a.agua[i] = r.agua > 0 && r.usoA + folga <= r.agua ? 1 : 0;
   }
   analisarTempo(c, a, predios);
@@ -306,12 +315,13 @@ function analisar(c) {
       if (t.transporte && a.rede[i] >= 0 && (p.t !== 'estacaoTrem' || comTrem.has(i))) atender(a.onibus, x, y, raio, t.transporte);
       if (t.cob) espalhar(a.cob[t.cob], x, y, raio, 1 + 0.08 * p.n, false);
       if (t.limpa) espalhar(a.poluicao, x, y, raio, -t.limpa * f, true);
-      a.alegria += (t.alegra || 0) * f * epoca; a.turismo += (t.turismo || 0) * f * epoca * (t.grupo === 'Praia' ? 1 + cuidadas[i] : 1); a.exporta += (t.exporta || 0) * f; if (t.faz) a.produtores.push(i);
+      a.alegria += (t.alegra || 0) * f * epoca; a.turismo += (t.turismo || 0) * f * epoca * (t.grupo === 'Praia' ? 1 + cuidadas[i] : 1) * (t.pertoAgua || t.beiraMar || t.naAgua ? 1 - 0.8 * c.sujeira : 1); a.exporta += (t.exporta || 0) * f; if (t.faz) a.produtores.push(i);
     }
     const polui = Array.isArray(t.polui) ? t.polui[p.n] : (t.polui || 0) * (1 + 0.2 * p.n);
     if (polui) espalhar(a.poluicao, x, y, 5, polui, true);
   }
   a.alegria = Math.min(26, a.alegria);
+  analisarLixo(c, a, predios); analisarEsgoto(c, a, predios);
   // 5. Valor do terreno
   const verde = natureza(c);
   for (let i = 0; i < N; i++) {
@@ -343,7 +353,7 @@ function analisar(c) {
     a.feliz[i] = limitar(60 + (c.humor || 0) + estacao.humor + servico('praca', i, 8) + servico('escola', i, 9) + servico('policia', i, 8)
       + servico('hospital', i, 9) + servico('bombeiros', i, 4) + a.alegria + (a.comida ? 6 : 0)
       - a.poluicao[i] * 0.9 - (c.impostos.res - 9) * 3 - Math.max(0, a.desemprego - 0.08) * 60
-      - (a.molhado[i] ? 10 : 0) - (a.semCaminho[i] ? 10 : limitar((a.atraso[i] - 0.8) * 18, 0, 22))
+      - 7 * c.sujeira - limitar(((p.lx || 0) - 0.5) * 5, 0, 16) - (a.molhado[i] ? 10 : 0) - (a.semCaminho[i] ? 10 : limitar((a.atraso[i] - 0.8) * 18, 0, 22))
       - (a.energia[i] ? 0 : a.escuro[i] ? 12 : 30) - (a.agua[i] ? 0 : 30), 0, 100);
     soma += a.feliz[i] * MORADORES[p.n];
   }
@@ -395,6 +405,7 @@ function calcularTransito(c, a, predios) {
     }
     rotas.push({ parte, dist, fila, seguintes });
   }
+  jogoNoTransito(c, a);
   for (let i = 0; i < a.fluxo.length; i++) if (a.fluxo[i]) a.lotacao[i] = a.fluxo[i] / TIPOS[c.cel[i].t].via * (1 + 2.5 * a.alagado[i]) + 0.9 * a.alagado[i]; // rua alagada quase para
   // O atraso de uma casa é o pior trecho do caminho dela
   const alcancada = new Float32Array(TAM * TAM);
@@ -423,10 +434,10 @@ function orcamento(c, a) {
     com: a.vagasCom * uso * IMPOSTO_POR_VAGA * c.impostos.com,
     ind: a.vagasInd * uso * IMPOSTO_POR_VAGA * c.impostos.ind,
     turismo: a.turismo * limitar(a.felicidade / 65, 0.4, 1.3),
-    exporta: a.exporta, gastos: a.gastos, parcela: c.parcelas > 0 ? EMPRESTIMO.parcela * FECHAMENTOS : 0,
+    exporta: a.exporta, recicla: a.lixo.recicla * PRECO_RECICLADO, luz: c.mediaLuz, gastos: a.gastos, parcela: c.parcelas > 0 ? EMPRESTIMO.parcela * FECHAMENTOS : 0,
   };
-  o.receita = o.res + o.com + o.ind + o.turismo + o.exporta;
-  o.despesa = Object.values(o.gastos).reduce((s, v) => s + v, 0) + o.parcela;
+  o.receita = o.res + o.com + o.ind + o.turismo + o.exporta + o.recicla + Math.max(0, o.luz);
+  o.despesa = Object.values(o.gastos).reduce((s, v) => s + v, 0) + o.parcela + Math.max(0, -o.luz);
   o.saldo = o.receita - o.despesa;
   return o;
 }
@@ -454,12 +465,12 @@ function passarDia(c, a = analisar(c)) {
   produzir(c, a); cuidarEntregas(c, a);
   c.humor *= 0.985;
   c.efeitos = c.efeitos.filter(e => e.ate > c.dia);
-  cuidarTempo(c, a); cuidarChamados(c, a);
+  cuidarTempo(c, a); cuidarChamados(c, a); cuidarSaneamento(c, a); cuidarFestas(c, a);
   if ((c.dia + COMECO) % (PASSOS_DIA * DIAS_ESTACAO) === 0) avisar(estacaoDe(c).aviso, 'estacao');
   if ((c.dia + COMECO) % (PASSOS_DIA / FECHAMENTOS) === 0) fecharContas(c, a);
   const depois = analisar(c);
   verificarMarcos(c, depois);
-  rodarMissoes(c, depois);
+  if (c.fase) cuidarFase(c, depois); else rodarMissoes(c, depois);
   return depois;
 }
 
@@ -479,7 +490,7 @@ function evoluir(c, a, i, p) {
     if (!servido) chance = 0.02;
     else if (d < -0.5) chance = 0.006;
     if (p.t === 'res' && a.feliz[i] < 25) chance += 0.015;
-    if (Math.random() < chance * (p.n > 4 ? 0.2 : 1)) p.n--;
+    if (Math.random() < chance * (p.n > 4 ? 0.2 : 1) * (c.fase ? 0.15 : 1)) p.n--; // nas fases prontas dá tempo de consertar
   }
 }
 

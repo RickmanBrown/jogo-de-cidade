@@ -1,7 +1,7 @@
 // Liga o jogo à tela: ferramentas, painéis, mouse, teclado, salvamento e o relógio.
 
 const $ = id => document.getElementById(id);
-const mapa = $('mapa'), CHAVE = 'jogo-de-cidade';
+const mapa = $('mapa'), CHAVE = 'jogo-de-cidade', CHAVE_FASE = 'jogo-de-cidade-fase'; // a fase não ocupa o lugar da cidade de quem joga
 const num = v => Math.round(v).toLocaleString('pt-BR');
 const reais = v => (v < 0 ? '−' : '') + 'R$ ' + num(Math.abs(v));
 const seguro = t => t.replace(/[&<>"]/g, s => `&#${s.charCodeAt(0)};`);
@@ -32,11 +32,11 @@ if (location.protocol === 'https:' && top === self) document.head.append(Object.
 
 function salvar() {
   if (!cidade || cidade.falida) return;
-  try { localStorage.setItem(CHAVE, JSON.stringify(cidade)); } catch { /* sem armazenamento: joga sem salvar */ }
+  try { localStorage.setItem(cidade.fase ? CHAVE_FASE : CHAVE, JSON.stringify(cidade)); } catch { /* sem armazenamento: joga sem salvar */ }
 }
-function carregar() {
+function carregar(chave = CHAVE) {
   try {
-    const c = JSON.parse(localStorage.getItem(CHAVE));
+    const c = JSON.parse(localStorage.getItem(chave));
     return c && c.versao === 1 && (c.cel.length === TAM * TAM || c.cel.length === 1600) ? atualizarSalvo(c) : null;
   } catch { return null; }
 }
@@ -56,14 +56,15 @@ function comecar(c) {
 }
 function abrirMenu() {
   salvar();
-  const s = cidade && !cidade.falida ? cidade : carregar();
-  $('continuar').hidden = !s; $('avisoApagar').hidden = $('btLevar').hidden = !s;
+  const s = cidade && !cidade.falida ? cidade : carregar(), minha = cidade && cidade.fase ? carregar() : null;
+  $('btVoltar').hidden = !minha; if (minha) $('btVoltar').textContent = `Voltar para ${minha.nome}`;
+  $('continuar').hidden = !s; $('avisoApagar').hidden = $('btLevar').hidden = !(s && s.fase ? minha : s);
   if (s) $('continuar').textContent = `Continuar em ${s.nome}`;
   $('btFundar').className = s ? 'secundario' : 'principal';
   pintarCapa();
   if (!$('menu').open) $('menu').showModal();
 }
-$('placa').onclick = abrirMenu;
+$('placa').onclick = abrirMenu; $('btVoltar').onclick = () => { salvar(); const c = carregar(); if (c) comecar(c); };
 $('continuar').onclick = () => { deitar(); if (cidade && !cidade.falida) $('menu').close(); else comecar(carregar()); };
 $('fundar').onsubmit = e => { e.preventDefault(); deitar(); comecar(novaCidade($('campoNome').value.trim() || 'Nova Esperança')); };
 $('menu').addEventListener('cancel', e => { if (!cidade || cidade.falida) e.preventDefault(); });
@@ -76,7 +77,7 @@ const ICONES = {
   demolir: '<svg viewBox="0 0 24 24"><path d="M3 17h11v3H3zM5 17v-6h6l2 6M11 11l4-7 4 3M19 7v8l-3 3h6l-3-3"/></svg>',
 };
 const NOME_ABA = { 'Energia e água': 'Energia', Zonas: 'Casas' };
-const FOTO_ABA = { Vias: 'rua', Zonas: 'res', 'Energia e água': 'eolica', Produção: 'madeireira', Emergência: 'hospital', Serviços: 'escola', Parques: 'parquinho', Lazer: 'roda', Praia: 'quiosque', Mar: 'farol' };
+const FOTO_ABA = { Vias: 'rua', Zonas: 'res', 'Energia e água': 'eolica', Limpeza: 'coleta', Produção: 'madeireira', Emergência: 'hospital', Serviços: 'escola', Parques: 'parquinho', Lazer: 'roda', Praia: 'quiosque', Mar: 'farol' };
 function montarFerramentas() {
   const grupos = { Ações: celular ? [] : [['ver', 'Ver', toque ? '' : 'Esc'], ['evoluir', 'Aprimorar', 'nível +1'], ['demolir', 'Demolir', toque ? '' : 'tecla B']] };
   for (const t in TIPOS) (grupos[TIPOS[t].grupo] ||= []).push([t, TIPOS[t].nome]);
@@ -343,7 +344,7 @@ function mostrar(texto, tipo, i) {
   const b = document.createElement('button');
   b.textContent = texto; b.className = tipo === 'bom' ? 'tbom' : tipo || '';
   if (i == null) b.style.pointerEvents = 'none'; // deixa o dedo passar para o mapa
-  const som = { festa: 'festa', estacao: 'estacao', missao: 'aviso', bom: 'aviso', perigo: texto.startsWith('Incêndio') ? 'sirene' : 'erro' }[tipo]; if (som) Som.tocar(som, 0.6, 0, 0.8);
+  const som = { festa: 'festa', estacao: 'estacao', missao: 'aviso', bom: 'aviso', gol: '', perigo: texto.startsWith('Incêndio') ? 'sirene' : 'erro' }[tipo]; if (som) Som.tocar(som, 0.6, 0, 0.8);
   if (tipo === 'festa') fogosAte = performance.now() + 5000;
   b.onclick = () => { if (i != null) { const x = i % TAM; [camera.x, camera.y] = centroTela(x, (i - x) / TAM); escolher('ver'); selecao = i; mostrarFicha(); } b.remove(); };
   caixa.append(b);
@@ -365,16 +366,17 @@ function atualizar() {
   $('transito').className = !a.pop ? '' : a.transito >= 1.3 ? 'ruim' : a.transito >= 0.8 ? 'atencao' : '';
   $('lotacao').textContent = `${num(a.transito * 100)}% da capacidade`;
   for (const [id, uso, total] of [['Energia', a.energiaUso, a.energiaTotal], ['Agua', a.aguaUso, a.aguaTotal]]) {
-    $(id.toLowerCase()).textContent = `${num(uso)} / ${num(total)}`;
-    const f = total ? uso / total : uso ? 1 : 0, m = $('m' + id);
-    m.style.width = Math.min(100, f * 100) + '%'; m.style.background = f >= 1 ? '#ff7d6e' : f > 0.85 ? '#ffc94a' : '';
+    const tudo = id === 'Energia' ? total + a.compraLuz : total; $(id.toLowerCase()).textContent = `${num(uso)} / ${num(total)}`;
+    const f = tudo ? uso / tudo : uso ? 1.1 : 0, m = $('m' + id);
+    m.style.width = Math.min(100, f * 100) + '%'; m.style.background = f > 1.005 || (id === 'Energia' && a.semLuz) ? '#ff7d6e' : f > 0.85 || (id === 'Energia' && a.compraLuz > 1) ? '#ffc94a' : '';
   }
   for (const [id, v] of [['dRes', a.demanda.res], ['dCom', a.demanda.com], ['dInd', a.demanda.ind]]) {
     const e = $(id); e.style.height = Math.abs(v) * 50 + '%'; e.style.top = v >= 0 ? 50 - v * 50 + '%' : '50%';
   }
   const lib = Object.keys(TIPOS).filter(t => liberado(c, t)).length;
   if (lib !== popLiberada) { popLiberada = lib; montarFerramentas(); }
-  mostrarMissoes(); $('desfazer').hidden = !podeDesfazer();
+  $('verRede').classList.toggle('alerta', a.semLuz > 0); $('verRede2').classList.toggle('alerta', a.lixo.sacos > 0 || c.sujeira > 0.35);
+  mostrarMissoes(); mostrarPlacar(); $('desfazer').hidden = !podeDesfazer();
   if (c.evento) mostrarEvento();
   if (selecao != null) mostrarFicha();
 }
@@ -397,14 +399,17 @@ function mostrarMissoes() {
     guia = lista[atual][2] || ''; const ver = celular ? [lista[atual]] : lista;
     html = `<ol>${ver.map(p => `<li class="${p[1] ? 'feito' : p === lista[atual] ? 'agora' : ''}">${p[2] && !p[1] ? `<button data-t="${p[2]}">${p[0]}</button>` : p[0]}</li>`).join('')}</ol>`;
   } else html = guia = '';
-  html += c.missoes.map(m => {
+  if (c.fase) ({ titulo, html, conta } = mostrarFase());
+  else html += c.missoes.map(m => {
     const d = MISSOES[m.id], v = Math.min(m.alvo, d.valor(c, a)), dias = Math.max(1, Math.ceil((m.ate - c.dia) / PASSOS_DIA));
     return `<button class="missao" data-t="${d.ver}"><small>${d.quem}</small><b>${d.texto(m.alvo)}</b><div class="trilho"><div style="width:${v / m.alvo * 100}%"></div></div><p><span>${num(v)} de ${num(m.alvo)}, ${dias > 1 ? `faltam ${dias} dias` : 'último dia'}</span><strong>${reais(m.premio)}</strong></p></button>`;
   }).join('') || (html ? '' : `<p style="margin:0;color:var(--apagado)">Nenhum pedido agora. Já cumpridas: ${c.feitas}.</p>`);
+  if (!c.fase && c.maiorPop >= 60) { const p = proximaFesta(c), f = festaAgora(c); html += `<p class="agenda">${f ? `Hoje é festa: <b>${FESTAS[f.id].nome}</b>` : `Próxima festa: <b>${p.nome}</b>, ${p.falta > 1 ? `em ${p.falta} dias` : p.falta ? 'amanhã' : 'hoje'}`}</p>`; }
   if (html === htmlMissoes) return;
   // Ao virar Vila, recolhe o painel no celular para liberar o mapa
   if (titulo === 'Missões' && $('tituloMissoes').textContent !== titulo && celular) $('missoes').classList.add('fechada');
   $('corpoMissoes').innerHTML = htmlMissoes = html; $('tituloMissoes').textContent = titulo; $('contaMissoes').textContent = conta;
+  if ($('verFase')) $('verFase').onclick = () => explicarFase(cidade.fase.id);
   marcarGuia(); $('corpoMissoes').querySelectorAll('li button').forEach(b => b.onclick = () => escolher(b.dataset.t));
   $('corpoMissoes').querySelectorAll('.missao').forEach(b => b.onclick = () => { if (!TIPOS[b.dataset.t] || liberado(cidade, b.dataset.t)) escolher(b.dataset.t); });
 }
@@ -451,7 +456,14 @@ function mostrarFicha() {
     if (t.faz) { linhas.push(['Fabrica por dia', `${cheio(t.faz[1])} ${ITENS[t.faz[0]].nome.toLowerCase()}`]); if (t.usa) linhas.push(['Gasta por dia', Object.entries(t.usa).map(([k, v]) => `${cheio(v * t.faz[1])} ${ITENS[k].nome.toLowerCase()}`).join(', ')]); }
     if (p.t === 'com' && p.n) linhas.push(['Fabrica', 'Mercadorias']);
     if (t.exporta) linhas.push(['Vende por dia', reais(t.exporta * f)]);
-    if (t.energia) linhas.push(['Gera energia', cheio(t.energia)]); if (t.agua) linhas.push(['Fornece água', cheio(t.agua)]);
+    if (t.energia) { const g = t.energia * f * rendimento(cidade, p.t), k = fonteDe(p.t); linhas.push(['Gera agora', num(g)], [k === 'sol' ? 'Ao meio-dia' : k === 'vento' ? 'Com vento médio' : k === 'lixo' ? 'Com lixo de sobra' : 'Capacidade', k === 'sol' ? num(t.energia * f * estacaoDe(cidade).solar * (1 + 0.7 * realismo(cidade))) : cheio(t.energia)]); }
+    if (t.guardaLuz) linhas.push(['Carga', num(a.guardaLuz ? cidade.bateria / a.guardaLuz * 100 : 0) + '%'], ['Devolve até', cheio(t.potLuz) + ' de energia'], ['Agora', a.fluxoBateria > 1 ? 'Carregando' : a.fluxoBateria < -1 ? 'Alimentando a cidade' : 'Em espera']);
+    if (p.t === 'subestacao') linhas.push(['Vende agora', num(a.vendaLuz)], ['Compra agora', num(a.compraLuz)], ['Conta por dia', reais(cidade.mediaLuz)]);
+    if (t.enche) linhas.push(['Espaço usado', num(cheioDe(p) * 100) + '%'], ['Cabem', cheio(t.enche) + ' toneladas'], ['Recebe por dia', `até ${cheio(t.recebe)} t`]);
+    if (t.coleta) linhas.push(['Caminhões', Math.min(4, 1 + Math.ceil(p.n / 2))]); if (t.recicla) linhas.push(['Recicla por dia', `até ${cheio(t.recicla)} t`]); if (t.queima) linhas.push(['Queima por dia', `até ${cheio(t.queima)} t`]);
+    if (t.trata) linhas.push(['Trata esgoto', cheio(t.trata)], ['Esgoto da cidade', num(a.esgoto.gera)], ['Água dos rios', nomeAgua(cidade.sujeira)]);
+    if (ESTADIOS[p.t] && !p.obra) linhas.push(['Lugares', num(ESTADIOS[p.t] * f)], ['Próximo jogo', temJogo(cidade) ? 'Hoje, 16h' : (d => d === 1 ? 'Amanhã' : `Em ${d} dias`)(DIAS_JOGO - diaDe(cidade) % DIAS_JOGO)], ['Vitórias, empates, derrotas', cidade.time.join(', ')]);
+    if (t.zona && p.n && cidade.maiorPop >= LIXO_DESDE) linhas.push(['Lixo', p.lx > 1 ? '<span class="ruim">Acumulado</span>' : a.recolhido[i] ? 'Recolhido' : '<span class="ruim">Sem coleta</span>']); if (t.agua) linhas.push(['Fornece água', cheio(t.agua)]);
     if (t.guarda) linhas.push(['Guarda a mais', cheio(t.guarda) + ' de cada']); if (raioDe(p)) linhas.push(['Alcance', raioDe(p) + ' quadros']);
     if (!t.energia && !t.agua && !ehChao(p) && !t.semRede && (t.zona || funciona(p))) linhas.push(['Tem energia', sim(a.energia[i])], ['Tem água', sim(a.agua[i])]);
     if (t.alegra) linhas.push(['Satisfação da cidade', '+' + (t.alegra * f * epoca).toLocaleString('pt-BR', { maximumFractionDigits: 1 })]); if (t.turismo) linhas.push(['Turismo por dia', reais(t.turismo * f * epoca) + (t.sazonal ? ` (${estacaoDe(cidade).nome.toLowerCase()})` : '')]);
@@ -486,6 +498,7 @@ function quadroNivel(i, p) {
 function ganhoDaObra(p) {
   const t = TIPOS[p.t];
   if (t.energia) return `mais ${num(t.energia * 0.5)} de energia`; if (t.agua) return `mais ${num(t.agua * 0.5)} de água`;
+  if (t.guardaLuz) return 'guarda mais 50% de energia'; if (t.enche) return `cabem mais ${num(t.enche * 0.5)} toneladas`; if (t.recicla || t.queima) return `mais ${num((t.recicla || t.queima) * 0.5)} t por dia`; if (t.trata) return `trata mais ${num(t.trata * 0.5)}`; if (ESTADIOS[p.t]) return `mais ${num(ESTADIOS[p.t] * 0.5)} lugares`; if (p.t === 'coleta') return 'mais caminhões e alcance maior';
   if (t.faz) return `mais ${num(t.faz[1] * 0.5)} ${ITENS[t.faz[0]].nome.toLowerCase()} por dia`; if (t.guarda) return `guarda mais ${t.guarda / 2} de cada`;
   if (baseDe(p.t)) return `mais um veículo e alcance de ${raioDe(p) + 1} quadros`; if (p.t === 'canteiro') return 'obras ainda mais rápidas'; if (p.t === 'estacaoTrem') return 'trem mais rápido e alcance maior';
   if (t.raio) return `alcance de ${raioDe(p) + 1} quadros`; if (t.turismo) return `mais ${reais(t.turismo * 0.5)} de turismo`; if (t.exporta) return `mais ${reais(t.exporta * 0.5)} por dia`;
@@ -518,6 +531,9 @@ function conselho(i, p, a) {
   if (p.obra) return p.obra.para ? 'O prédio está crescendo. Quem já mora ou trabalha aqui continua normalmente.' : 'Começa a funcionar quando a obra terminar. Canteiros de obras deixam tudo mais rápido.';
   if (TIPOS[p.t].cob === 'praca') return '';
   if (a.rede[i] < 0) return `Longe demais da rua. O limite é de ${ALCANCE_RUA} quadros.`;
+  if (p.t === 'solar' && a.energiaTotal < a.energiaUso) return 'Usinas solares não trabalham à noite. Um banco de baterias guarda a sobra do dia.';
+  if (p.t === 'incinerador' && cidade.queima < 0.2) return 'Quase não chega lixo aqui. A usina precisa dele para gerar energia.';
+  if (TIPOS[p.t].enche) return cheioDe(p) >= 1 ? 'Cheio: não recebe mais nada. Suba o nível ou construa outro.' : a.lixo.enterra > 0.1 && a.lixo.vida < 5 ? `No ritmo de hoje, enche em ${num(Math.max(1, a.lixo.vida))} dias. Reciclagem e usina de lixo fazem durar mais.` : '';
   const t = TIPOS[p.t]; if (t.energia || t.agua || t.semRede) return '';
   if (!a.energia[i]) return 'Falta energia nesta rede de ruas. Construa mais uma usina ligada a ela.';
   if (!a.agua[i]) return "Falta água nesta rede de ruas. Construa mais uma caixa d'água ligada a ela.";
@@ -525,6 +541,7 @@ function conselho(i, p, a) {
   if (a.atraso[i] >= 1.1) return 'Os moradores perdem tempo no trânsito. Veja o mapa de trânsito para achar o trecho cheio.';
   if (t.usa) { const f = Object.keys(t.usa).find(k => cidade.estoque[k] < 1); if (f) return `Parada por falta de ${ITENS[f].nome.toLowerCase()}. Produza mais ou compre no Estoque.`; }
   if (t.faz && cidade.estoque[t.faz[0]] >= capacidade(cidade)) return 'O estoque está cheio. Venda uma parte ou construa um armazém.';
+  if (t.zona && p.lx > 1) return a.coleta[i] ? 'O lixo se acumula porque os destinos estão no limite. Construa outro aterro, reciclagem ou usina de lixo.' : 'Nenhum caminhão de lixo passa aqui. Construa uma central de coleta por perto.';
   if (!t.zona || p.n > 3) return '';
   if (a.demanda[p.t] <= 0) return { res: 'Pouca procura por moradia. Crie empregos, melhore a satisfação ou baixe o imposto.', com: 'Pouca procura por lojas. Atraia mais moradores.', ind: 'Pouca procura por fábricas. Atraia mais moradores.' }[p.t];
   if (p.n === 0) return 'Tudo certo por aqui. Logo alguém se muda.';
@@ -537,7 +554,7 @@ function abrirOrcamento() {
   const d = $('orcamento'), nomes = { res: 'Residencial', com: 'Comercial', ind: 'Industrial' };
   const contas = () => {
     const o = dados.orcamento, l = (k, v, cl = '') => `<dt class="${cl}">${k}</dt><dd class="${cl} ${v < 0 ? 'ruim' : ''}">${reais(v)}</dd>`;
-    $('contas').innerHTML = Object.keys(nomes).map(k => l(`Imposto ${nomes[k].toLowerCase()}`, o[k])).join('') + (o.turismo ? l('Turismo', o.turismo) : '') + (o.exporta ? l('Petróleo', o.exporta) : '') + Object.entries(o.gastos).map(([k, v]) => l(k, -v)).join('') + (o.parcela ? l(`Empréstimo (${cidade.parcelas} parcelas)`, -o.parcela) : '') + l('Saldo do dia', o.saldo, 'total');
+    $('contas').innerHTML = Object.keys(nomes).map(k => l(`Imposto ${nomes[k].toLowerCase()}`, o[k])).join('') + (o.turismo ? l('Turismo', o.turismo) : '') + (o.exporta ? l('Petróleo', o.exporta) : '') + (o.recicla > 0.5 ? l('Venda de recicláveis', o.recicla) : '') + (o.luz > 0.5 ? l('Venda de energia', o.luz) : o.luz < -0.5 ? l('Compra de energia', o.luz) : '') + Object.entries(o.gastos).map(([k, v]) => l(k, -v)).join('') + (o.parcela ? l(`Empréstimo (${cidade.parcelas} parcelas)`, -o.parcela) : '') + l('Saldo do dia', o.saldo, 'total');
     $('emprestar').disabled = cidade.parcelas > 0;
   };
   d.innerHTML = `<h2>Orçamento da prefeitura</h2><h3>Impostos</h3>${Object.keys(nomes).map(k => `<label class="imposto">${nomes[k]}<input type="range" min="0" max="20" value="${cidade.impostos[k]}" data-k="${k}"><output>${cidade.impostos[k]}%</output></label>`).join('')}
@@ -567,7 +584,7 @@ $('btEstoque').onclick = abrirEstoque;
 $('estoque').addEventListener('close', salvar);
 
 function decretarFalencia() {
-  try { localStorage.removeItem(CHAVE); } catch { /* nada salvo */ }
+  try { localStorage.removeItem(cidade.fase ? CHAVE_FASE : CHAVE); } catch { /* nada salvo */ }
   $('falencia').innerHTML = `<h2>A prefeitura faliu</h2><p>${seguro(cidade.nome)} acumulou uma dívida grande demais. No auge, chegou a ${num(cidade.maiorPop)} moradores.</p><p>Na próxima, espere os impostos entrarem antes de abrir serviços caros.</p><div class="acoes"><button class="principal" id="recomecar">Começar de novo</button></div>`;
   $('recomecar').onclick = () => { $('falencia').close(); abrirMenu(); };
   $('falencia').addEventListener('cancel', e => e.preventDefault());
@@ -618,7 +635,7 @@ let minutoAntes = '';
 function mostrarHora(h) {
   const min = Math.floor(h * 6) * 10, t = `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
   if (t === minutoAntes) return;
-  minutoAntes = t; $('hora').textContent = t; $('data').innerHTML = `<span>Dia ${diaDe(cidade)}, </span>${cidade.chuva <= cidade.dia ? estacaoDe(cidade).nome : estacao === 3 ? 'Neve' : emTempestade(cidade) ? 'Tempestade' : 'Chuva'}`;
+  minutoAntes = t; mostrarPlacar(); $('hora').textContent = t; $('data').innerHTML = `<span>Dia ${diaDe(cidade)}, </span>${festaAgora(cidade) ? FESTAS[cidade.festa.id].nome.replace(' da cidade', '') : cidade.chuva <= cidade.dia ? estacaoDe(cidade).nome : estacao === 3 ? 'Neve' : emTempestade(cidade) ? 'Tempestade' : 'Chuva'}`;
   $('astro').innerHTML = h >= 6 && h < 18.5
     ? '<circle cx="12" cy="12" r="5" fill="#ffd02e"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="#ffd02e" stroke-width="2" stroke-linecap="round"/>'
     : '<path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z" fill="#e8eeff"/>';
@@ -664,8 +681,8 @@ function quadro(ms) {
   if (ferramenta === 'mover' && !cidade.cel[movendo]) escolher('ver');
   const hora = horaDe(cidade, acumulado); mostrarHora(hora);
   if (cidade.chuva > cidade.dia && estacao !== 3 && !parado) trovejar(ms);
-  if (ms - ultimoSom > 250) { ultimoSom = ms; Som.ambiente({ chuva: cidade.chuva > cidade.dia && estacao !== 3, noite: escuridao(hora), estacao, parado, zoom: camera.zoom, tempestade: emTempestade(cidade), socorro: carga.filter(k => k.socorro), carros, gente, trens, naTela: k => naTela(k.i) }); }
-  const extra = { camada: camadaAtual, selecao: ferramenta === 'mover' ? movendo : selecao, fracao: acumulado, regiao: selecao != null && !liberada(cidade, selecao) ? regiaoDe(selecao) : -1, hora, chuva: cidade.chuva > cidade.dia, fogos: fogosAte - ms }, et = $('etiqueta');
+  if (ms - ultimoSom > 250) { ultimoSom = ms; Som.ambiente({ chuva: cidade.chuva > cidade.dia && estacao !== 3, noite: escuridao(hora), hora, estacao, parado, zoom: camera.zoom, tempestade: emTempestade(cidade), socorro: carga.filter(k => k.socorro), festa: enfeiteDe(cidade), jogo: cidade.jogo && cidade.jogo.fase === 1 && temJogo(cidade) ? dados.arenas.map(i => ({ i })) : [], carros, gente, trens, naTela: k => naTela(k.i) }); }
+  const extra = { camada: camadaAtual, selecao: ferramenta === 'mover' ? movendo : selecao, fracao: acumulado, regiao: selecao != null && !liberada(cidade, selecao) ? regiaoDe(selecao) : -1, hora, chuva: cidade.chuva > cidade.dia, fogos: Math.max(fogosAte - ms, horaDosFogos(cidade, hora) ? 1 : 0) }, et = $('etiqueta');
   if (selecao != null && cidade.cel[selecao]) { const r = raioDe(cidade.cel[selecao]); if (r) extra.raio = { x: selecao % TAM, y: Math.floor(selecao / TAM), r }; }
   let texto = '';
   if (pendente) { const i = pendente[0]; extra.previa = { lista: pendente, ok: podeNoTerreno, tipo: tipoAtual(), predio: ferramenta === 'mover' ? cidade.cel[movendo] : null }; if (TIPOS[tipoAtual()].raio) extra.raio = { x: i % TAM, y: Math.floor(i / TAM), r: TIPOS[tipoAtual()].raio }; }

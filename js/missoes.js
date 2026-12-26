@@ -20,6 +20,16 @@ const MISSOES = {
   biblioteca: primeiro('biblioteca', 'Clube de leitura', 'Construa uma biblioteca', 600),
   prefeitura: primeiro('prefeitura', 'Câmara de vereadores', 'Construa a sede da prefeitura', 2200),
   reciclagem: primeiro('reciclagem', 'Cooperativa de catadores', 'Construa um centro de reciclagem', 1500),
+  aterroLixo: primeiro('aterroLixo', 'Garis da cidade', 'Construa um aterro sanitário', 900),
+  esgoto: primeiro('esgoto', 'Pescadores do rio', 'Construa uma estação de esgoto', 2400),
+  campoFut: primeiro('campoFut', 'Torcida organizada', 'Construa o campo do time', 2200),
+  subestacao: primeiro('subestacao', 'Companhia de energia', 'Construa uma subestação', 1500),
+  calcada: { quem: 'Síndicos do bairro', texto: () => 'Tire o lixo acumulado das calçadas', premio: 1400, dias: 3, ver: 'coleta',
+    quando: (c, a) => a.lixo.sacos > 5, alvo: () => 1, valor: (c, a) => a.lixo.sacos ? 0 : 1 },
+  rioLimpo: { quem: 'Colônia de pescadores', texto: () => 'Deixe a água limpa de novo', premio: 2600, dias: 5, ver: 'esgoto',
+    quando: c => c.sujeira > 0.35, alvo: () => 1, valor: c => c.sujeira < 0.1 ? 1 : 0 },
+  luzPropria: { quem: 'Secretaria de Energia', texto: () => 'Pare de comprar energia da vizinha', premio: 1800, dias: 3, ver: 'bateria',
+    quando: (c, a) => c.mediaLuz < -150, alvo: () => 1, valor: c => c.mediaLuz > -10 ? 1 : 0 },
   galerias: { quem: 'Defesa Civil', texto: n => `Tenha ${n} galerias de chuva`, premio: 1000, dias: 3, ver: 'galeria',
     quando: (c, a) => liberado(c, 'galeria') && (a.conta.galeria || 0) < 8, alvo: (c, a) => (a.conta.galeria || 0) + 2, valor: (c, a) => a.conta.galeria || 0 },
   socorro: { quem: 'Central de emergências', texto: n => `Chegue a ${n} chamados atendidos a tempo`, premio: 1400, dias: 4, ver: 'posto',
@@ -95,8 +105,8 @@ const sorte = p => Math.random() < p;
 
 // custo é multiplicado conforme o tamanho da cidade. faz() devolve a frase do resultado.
 const EVENTOS = {
-  festa: { titulo: 'Festa junina', cor: 'festa', quando: () => true,
-    texto: 'Os moradores querem fechar a rua para uma festa junina com quadrilha, fogueira e milho assado.',
+  festa: { titulo: 'Quermesse do bairro', cor: 'festa', quando: () => true,
+    texto: 'Os moradores querem fechar a rua para uma quermesse com pescaria, bingo e bolo de fubá.',
     opcoes: [
       { nome: 'Bancar uma festona', custo: 350, nota: 'Satisfação sobe bastante', faz: c => { humor(c, 10); c.fogos = true; return 'A festa foi um sucesso! Teve até fogos.'; } },
       { nome: 'Cobrar taxa das barracas', custo: -200, nota: 'Satisfação sobe um pouco', faz: c => { humor(c, 1); return 'A festa saiu, e as barracas pagaram a taxa.'; } },
