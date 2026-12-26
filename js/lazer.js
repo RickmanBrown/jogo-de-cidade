@@ -1,7 +1,7 @@
 // Desenho dos parques, da praia, dos trilhos, dos trens e dos caminhões.
 
-const AREIA = '#e2cf9f', areiaDeHoje = () => comNeve(AREIA, '#e6e2d4');
-const LAGO = () => estacao === 3 ? '#b7cdd6' : '#4f8c9c';
+const AREIA = '#f5dc9a', areiaDeHoje = () => comNeve(AREIA, '#e6e2d4');
+const LAGO = () => estacao === 3 ? '#b7dbe8' : '#2fb0d0';
 // Gente parada: sentada, tomando sol ou brincando
 function gentinha(g, x, y, cor, s = 1) {
   if (sombras) return; const [a, b] = P(x, y); elipse(g, a + 1, b, 1.8 * s, 0.7 * s, 'rgba(12,16,20,.3)');

@@ -25,8 +25,8 @@ function escolherSaida(c, a, i, ent, carro) {
   let s = Math.random() * op.reduce((t, d) => t + peso(d), 0);
   return op.find(d => (s -= peso(d)) <= 0) ?? op[0];
 }
-const CORES_CARRO = ['#ecece8', '#b9bec2', '#2b2e33', '#70777d', '#8f2a24', '#27466f', '#ecece8', '#3a3f46', '#b9bec2', '#5a4a3a', '#2f5a4a'];
-const CORES_ROUPA = ['#b5483a', '#3b638c', '#d9b04a', '#4f7f5c', '#7a5c96', '#ecebe4', '#c9798f', '#2b3a55', '#8f9699', '#a86a3c', '#5a8a96'];
+const CORES_CARRO = ['#ffffff', '#c9d0d6', '#2b2e33', '#e8322a', '#1f6fe0', '#ffffff', '#ffb61f', '#2fa866', '#8a949c', '#ff6a3a', '#19a7c0'];
+const CORES_ROUPA = ['#e8483a', '#2f7bd8', '#ffc23a', '#2fa866', '#9a5cd0', '#ffffff', '#ff7fa8', '#2b4a85', '#8f9699', '#ff8a3a', '#19b0c0'];
 const PELES = ['#f1c9a5', '#d9a06f', '#a8703f', '#6f4527'], CABELOS = ['#2a1d16', '#4b2f1e', '#1a1a1e', '#a8702f', '#8b8b8f'];
 
 function moverVida(c, a, dt, h) {
@@ -139,9 +139,9 @@ function posicaoNaVia(k, lado) {
 }
 
 // ---------- Cena ----------
-const centroTela = (x, y) => [(x - y) * LT / 2, (x + y) * AT / 2 + AT / 2];
+const centroTela = (x, y) => projetar(x + 0.5, y + 0.5);
 const telaParaMundo = (px, py, cv) => [(px - cv.clientWidth / 2) / camera.zoom + camera.x, (py - cv.clientHeight / 2) / camera.zoom + camera.y];
-function telaParaMapa(px, py, cv) { const [wx, wy] = telaParaMundo(px, py, cv); return [Math.floor(wx / LT + wy / AT), Math.floor(wy / AT - wx / LT)]; }
+function telaParaMapa(px, py, cv) { return noChao(...telaParaMundo(px, py, cv)).map(Math.floor); }
 // Prédio sob o dedo, contando a altura: clicar no topo de uma torre escolhe a torre
 function acertar(c, px, py, cv) {
   const [wx, wy] = telaParaMundo(px, py, cv), [tx, ty] = telaParaMapa(px, py, cv);
@@ -183,6 +183,7 @@ const RAMPA_MAR = [[206, 190, 146], [132, 172, 160], [66, 128, 140], [38, 92, 11
 
 // Visita, de trás para a frente, os quadros cujo centro cai dentro do retângulo (em pontos do mundo)
 function quadrosEm(x0, y0, x1, y1, f) {
+  if (giro) { const q = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => noChao(x, y)), l = k => [Math.max(0, Math.floor(Math.min(...q.map(p => p[k])))), Math.min(TAM - 1, Math.ceil(Math.max(...q.map(p => p[k]))))], [a, b] = l(0), [d, e] = l(1); for (let y = d; y <= e; y++) for (let x = a; x <= b; x++) { const [px, py] = centroTela(x, y); if (px >= x0 && px <= x1 && py >= y0 && py <= y1) f(idx(x, y), px, py, x, y); } return; }
   for (let s = Math.max(0, Math.ceil((y0 - 16) / 16)); s <= Math.min(TAM * 2 - 2, Math.floor((y1 - 16) / 16)); s++) {
     let x = Math.max(0, s - TAM + 1, Math.ceil((x0 / 32 + s) / 2)); const fim = Math.min(TAM - 1, s, Math.floor((x1 / 32 + s) / 2));
     for (; x <= fim; x++) f(idx(x, s - x), (2 * x - s) * 32, s * 16 + 16, x, s - x);
@@ -334,7 +335,7 @@ function colarChao(g, c, x0, y0, x1, y1, z, tempo) {
 }
 
 // ---------- Terrenos à venda ----------
-const cantosRegiao = r => { const x = r % 4 * LADO_REGIAO, y = (r >> 2) * LADO_REGIAO, L = LADO_REGIAO; return [[x, y], [x + L, y], [x + L, y + L], [x, y + L]].map(([u, v]) => [(u - v) * LT / 2, (u + v) * AT / 2]); };
+const cantosRegiao = r => { const x = r % 4 * LADO_REGIAO, y = (r >> 2) * LADO_REGIAO, L = LADO_REGIAO; return [[x, y], [x + L, y], [x + L, y + L], [x, y + L]].map(([u, v]) => projetar(u, v)); };
 function pintarVenda(g, c, selecionada) {
   for (let r = 0; r < 16; r++) {
     if (c.regioes[r]) continue; const q = cantosRegiao(r); g.beginPath(); q.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
@@ -344,7 +345,7 @@ function pintarVenda(g, c, selecionada) {
 function placasVenda(g, c, z) { // tamanho constante na tela
   for (let r = 0; r < 16; r++) {
     if (c.regioes[r] || !regiaoVizinha(c, r)) continue; const q = cantosRegiao(r), preco = precoRegiao(c), nome = NOMES_REGIAO[r], frase = 'R$ ' + preco.toLocaleString('pt-BR');
-    g.save(); g.translate(q[0][0], (q[0][1] + q[2][1]) / 2); g.scale(1 / z, 1 / z); g.font = '600 13px system-ui, sans-serif'; const w = Math.max(g.measureText(nome).width, 84) + 26;
+    g.save(); g.translate((q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2); g.scale(1 / z, 1 / z); g.font = '600 13px system-ui, sans-serif'; const w = Math.max(g.measureText(nome).width, 84) + 26;
     g.fillStyle = '#6d5140'; g.fillRect(-w / 2 + 10, 0, 4, 24); g.fillRect(w / 2 - 14, 0, 4, 24); g.fillStyle = c.dinheiro >= preco ? '#f3efe4' : '#c9c7bf'; g.beginPath(); g.roundRect(-w / 2, -38, w, 42, 5); g.fill(); g.fillStyle = c.dinheiro >= preco ? '#2f7d4a' : '#77756d'; g.beginPath(); g.roundRect(-w / 2, -38, w, 7, [5, 5, 0, 0]); g.fill();
     g.textAlign = 'center'; g.fillStyle = '#23282c'; g.fillText(nome, 0, -16); g.font = '700 13px system-ui, sans-serif'; g.fillStyle = c.dinheiro >= preco ? '#23663b' : '#5d5b54'; g.fillText(frase, 0, 0); g.restore();
   }
@@ -493,9 +494,12 @@ function desenharCena(canvas, c, a, tempo, extra) {
     if (n < 0.6 && !extra.chuva && qualidade > 1 && z > 0.45) { g.globalAlpha = 0.6 * (1 - n); sombrasDeNuvens(g, tempo); g.globalAlpha = 1; }
     if (a.conta.aeroporto) voo(g, tempo);
   }
-  // Luz do entardecer, chuva e fogos, por cima de tudo
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (!camada) { const d = crepusculo(h); if (d) { g.fillStyle = `rgba(236,132,66,${0.16 * d})`; g.fillRect(0, 0, L, A); } }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); if (!camada) efeitosDaTela(g, c, L, A, tempo, extra, n);
+}
+// Luz do entardecer, chuva e fogos, por cima de tudo
+function efeitosDaTela(g, c, L, A, tempo, extra, n) {
+  const camada = false, h = extra.hora;
+  if (!V3.ok) { const d = crepusculo(h); if (d) { g.fillStyle = `rgba(236,132,66,${0.16 * d})`; g.fillRect(0, 0, L, A); } }
   if (!camada && !calmo && n < 0.3 && !extra.chuva) passaros(g, L, A, tempo);
   if (!camada && !calmo) particulas(g, L, A, tempo, extra.chuva);
   if (extra.chuva && !camada && estacao !== 3) {

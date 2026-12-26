@@ -9,6 +9,25 @@ let cidade = null, dados = null, ferramenta = 'ver', velocidade = 1, ultimaVeloc
 let camadaAtual = '', selecao = null, mouse = null, arrasto = null, acumulado = 0, pendente = null, usaDedo = toque, abaAtual = 'Vias', fogosAte = 0;
 const feitasAntes = []; // para o botão Desfazer
 
+// ---------- Celular ----------
+
+// No celular as categorias ficam numa doca de ícones e os itens abrem numa bandeja por cima dela
+const telaPequena = matchMedia('(max-width: 640px), (max-height: 520px)');
+let celular = telaPequena.matches; document.body.classList.toggle('celular', celular);
+telaPequena.addEventListener('change', () => { celular = telaPequena.matches; document.body.classList.toggle('celular', celular); fecharBandeja(); if (cidade) { montarFerramentas(); mostrarAcao(); } });
+let emPe = false; try { emPe = localStorage.getItem('jogo-em-pe') === '1'; } catch { /* sem armazenamento */ }
+// O Android aceita girar a tela sozinho; no iPhone o jogo pede para virar o aparelho
+async function deitar() {
+  if (!toque || emPe || !celular) return;
+  try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch { /* o navegador não deixa */ }
+  try { await screen.orientation.lock('landscape'); } catch { /* idem */ }
+}
+function pedirDeitar() { $('deitar').hidden = emPe || !toque || !cidade || innerWidth > 640 || innerWidth >= innerHeight; }
+addEventListener('resize', pedirDeitar);
+$('ficarEmPe').onclick = () => { emPe = true; try { localStorage.setItem('jogo-em-pe', '1'); } catch { /* sem armazenamento */ } pedirDeitar(); };
+// Instalado na tela inicial, o jogo já abre deitado e em tela cheia
+if (location.protocol === 'https:' && top === self) document.head.append(Object.assign(document.createElement('link'), { rel: 'manifest', href: 'jogo.webmanifest' }));
+
 // ---------- Salvar ----------
 
 function salvar() {
@@ -25,28 +44,28 @@ function carregar() {
 function comecar(c) {
   document.body.classList.remove('vazio'); chaoMudou = true;
   cidade = c; selecao = null; carros = []; gente = []; barcos = []; camadaAtual = ''; $('legenda').hidden = true; $('camadas').hidden = true; feitasAntes.length = 0;
-  acumulado = 0; abaAtual = 'Vias'; $('missoes').classList.toggle('fechada', innerWidth < 640 && c.maiorPop >= 60); $('mensagens').innerHTML = '';
-  camera.x = 0; camera.y = TAM * AT / 2; camera.zoom = innerWidth < 640 ? 0.95 : 1.15;
+  acumulado = 0; abaAtual = 'Vias'; $('missoes').classList.toggle('fechada', celular && c.maiorPop >= 60); $('mensagens').innerHTML = '';
+  giroAlvo = 0; mudarGiro(0); camera.x = 0; camera.y = TAM * AT / 2; camera.zoom = celular ? 0.95 : 1.15;
   // Abre a câmera no centro da cidade construída
   let sx = 0, sy = 0, n = 0; c.cel.forEach((p, i) => { if (p) { sx += i % TAM; sy += Math.floor(i / TAM); n++; } });
   if (n) [camera.x, camera.y] = centroTela(sx / n, sy / n);
   dados = analisar(c);
   escolher('ver'); mudarVelocidade(1); montarFerramentas(); atualizar();
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
-  salvar();
+  salvar(); setTimeout(pedirDeitar, 900);
 }
 function abrirMenu() {
   salvar();
   const s = cidade && !cidade.falida ? cidade : carregar();
-  $('continuar').hidden = !s; $('avisoApagar').hidden = !s;
+  $('continuar').hidden = !s; $('avisoApagar').hidden = $('btLevar').hidden = !s;
   if (s) $('continuar').textContent = `Continuar em ${s.nome}`;
   $('btFundar').className = s ? 'secundario' : 'principal';
   pintarCapa();
   if (!$('menu').open) $('menu').showModal();
 }
 $('placa').onclick = abrirMenu;
-$('continuar').onclick = () => { if (cidade && !cidade.falida) $('menu').close(); else comecar(carregar()); };
-$('fundar').onsubmit = e => { e.preventDefault(); comecar(novaCidade($('campoNome').value.trim() || 'Nova Esperança')); };
+$('continuar').onclick = () => { deitar(); if (cidade && !cidade.falida) $('menu').close(); else comecar(carregar()); };
+$('fundar').onsubmit = e => { e.preventDefault(); deitar(); comecar(novaCidade($('campoNome').value.trim() || 'Nova Esperança')); };
 $('menu').addEventListener('cancel', e => { if (!cidade || cidade.falida) e.preventDefault(); });
 
 // ---------- Ferramentas ----------
@@ -56,12 +75,15 @@ const ICONES = {
   evoluir: '<svg viewBox="0 0 24 24"><path d="M4 21v-8h5v8M9 21V8h6v13M15 21V3h5v18M3 21h18M4 9l3-3 3 3"/></svg>',
   demolir: '<svg viewBox="0 0 24 24"><path d="M3 17h11v3H3zM5 17v-6h6l2 6M11 11l4-7 4 3M19 7v8l-3 3h6l-3-3"/></svg>',
 };
+const NOME_ABA = { 'Energia e água': 'Energia', Zonas: 'Casas' };
+const FOTO_ABA = { Vias: 'rua', Zonas: 'res', 'Energia e água': 'eolica', Produção: 'madeireira', Emergência: 'hospital', Serviços: 'escola', Parques: 'parquinho', Lazer: 'roda', Praia: 'quiosque', Mar: 'farol' };
 function montarFerramentas() {
-  const nomeAba = { 'Energia e água': 'Energia' }, grupos = { Ações: [['ver', 'Ver', toque ? '' : 'Esc'], ['evoluir', 'Aprimorar', 'nível +1'], ['demolir', 'Demolir', toque ? '' : 'tecla B']] };
+  const grupos = { Ações: celular ? [] : [['ver', 'Ver', toque ? '' : 'Esc'], ['evoluir', 'Aprimorar', 'nível +1'], ['demolir', 'Demolir', toque ? '' : 'tecla B']] };
   for (const t in TIPOS) (grupos[TIPOS[t].grupo] ||= []).push([t, TIPOS[t].nome]);
   const rolagem = $('ferramentas').scrollLeft;
-  $('abas').innerHTML = Object.keys(grupos).slice(1).map(g => `<button data-g="${g}" class="${g === abaAtual ? 'ativo' : ''}">${nomeAba[g] || g}</button>`).join('');
-  $('abas').querySelectorAll('button').forEach(b => b.onclick = () => abrirAba(b.dataset.g));
+  $('abas').innerHTML = Object.keys(grupos).slice(1).map(g => `<button data-g="${g}">${celular ? '<canvas width="96" height="80"></canvas>' : ''}${NOME_ABA[g] || g}</button>`).join('') + (celular ? [['evoluir', 'Aprimorar'], ['demolir', 'Demolir']].map(([t, nome]) => `<button class="ferramenta" data-t="${t}">${ICONES[t]}${nome}</button>`).join('') : '');
+  $('abas').querySelectorAll('[data-g]').forEach(b => { b.onclick = () => tocarAba(b.dataset.g); if (celular) miniatura(b.firstChild, FOTO_ABA[b.dataset.g]); });
+  $('abas').querySelectorAll('[data-t]').forEach(b => b.onclick = () => alternar(b.dataset.t));
   $('ferramentas').innerHTML = '';
   for (const g in grupos) {
     const cx = document.createElement('div'); cx.className = 'grupo' + (g === 'Ações' ? ' sempre' : g === abaAtual ? ' aberto' : ''); cx.dataset.g = g;
@@ -73,30 +95,50 @@ function montarFerramentas() {
       if (tipo) { const cv = document.createElement('canvas'); cv.width = 150; cv.height = 132; miniatura(cv, t); b.append(cv); } else b.innerHTML = ICONES[t];
       b.append(nome);
       const s = document.createElement('small');
-      s.textContent = !tipo ? nota : preso ? `${num(tipo.libera)} mor.` : reais(tipo.custo);
+      s.textContent = !tipo ? nota : preso ? `${num(tipo.libera)} ${celular ? 'moradores' : 'mor.'}` : reais(tipo.custo);
       b.append(s);
-      b.onclick = () => preso ? mostrar(`Para liberar ${tipo.nome}, chegue a ${num(tipo.libera)} moradores.`) : escolher(t);
+      b.onclick = () => preso ? mostrar(`Para liberar ${tipo.nome}, chegue a ${num(tipo.libera)} moradores.`) : alternar(t);
       cx.lastChild.append(b);
     }
     $('ferramentas').append(cx);
   }
-  $('ferramentas').scrollLeft = rolagem;
+  $('ferramentas').scrollLeft = rolagem; pintarAbas(); marcarGuia();
+}
+// Tocar de novo no que já está escolhido solta a ferramenta
+const alternar = t => escolher(t === ferramenta ? 'ver' : t);
+const bandejaAberta = () => $('base').classList.contains('aberta');
+function fecharBandeja() { if (bandejaAberta()) { $('base').classList.remove('aberta'); pintarAbas(); mostrarAcao(); } }
+function tocarAba(g) {
+  if (!celular) return abrirAba(g);
+  if (bandejaAberta() && g === abaAtual) return fecharBandeja();
+  $('base').classList.add('aberta'); $('camadas').hidden = true; selecao = null; mostrarFicha(); abrirAba(g); mostrarAcao();
+}
+function pintarAbas() {
+  const naMao = TIPOS[ferramenta] && TIPOS[ferramenta].grupo;
+  $('abas').querySelectorAll('[data-g]').forEach(b => b.classList.toggle('ativo', celular ? bandejaAberta() ? b.dataset.g === abaAtual : b.dataset.g === naMao : b.dataset.g === abaAtual));
+}
+// Nos primeiros passos, a categoria e o item da vez ficam piscando
+let guia = '';
+function marcarGuia() {
+  const g = guia && ferramenta !== guia ? TIPOS[guia].grupo : '';
+  $('abas').querySelectorAll('[data-g]').forEach(b => b.classList.toggle('guia', b.dataset.g === g && !(g === abaAtual && (!celular || bandejaAberta()))));
+  document.querySelectorAll('#ferramentas .ferramenta').forEach(b => b.classList.toggle('guia', !!g && b.dataset.t === guia));
 }
 function abrirAba(g) {
   abaAtual = g;
   document.querySelectorAll('.grupo:not(.sempre)').forEach(x => x.classList.toggle('aberto', x.dataset.g === g));
-  $('abas').querySelectorAll('button').forEach(b => b.classList.toggle('ativo', b.dataset.g === g)); $('ferramentas').scrollLeft = 0;
+  $('ferramentas').scrollLeft = 0; pintarAbas(); marcarGuia();
 }
 let popLiberada = 0;
 function escolher(t) {
-  ferramenta = t; arrasto = null; pendente = null;
+  ferramenta = t; arrasto = null; pendente = null; fecharBandeja();
   if (TIPOS[t] && TIPOS[t].grupo !== abaAtual) abrirAba(TIPOS[t].grupo);
   $('camadas').hidden = true;
   if (t !== 'ver') { selecao = null; $('ficha').hidden = true; }
   document.querySelectorAll('.ferramenta').forEach(b => b.classList.toggle('ativo', b.dataset.t === t));
   mapa.style.cursor = t === 'ver' ? 'grab' : 'crosshair';
   if (t === 'ver') $('etiqueta').hidden = true;
-  mostrarAcao();
+  pintarAbas(); marcarGuia(); mostrarAcao();
 }
 // O modo 'mover' leva um prédio pronto para outro terreno.
 let movendo = null, certeza = null;
@@ -114,15 +156,20 @@ function comecarMudanca(i) { movendo = i; escolher('mover'); if (!usaDedo) mostr
 
 // Barra de ajuda para quem joga com o dedo
 function mostrarAcao() {
-  const t = TIPOS[ferramenta], muda = ferramenta === 'mover'; $('acao').hidden = !usaDedo || ferramenta === 'ver';
+  const t = TIPOS[ferramenta], muda = ferramenta === 'mover'; $('acao').hidden = !(usaDedo || celular) || ferramenta === 'ver' || bandejaAberta();
   if ($('acao').hidden) return;
-  $('acaoSim').hidden = !pendente;
+  $('acaoSim').hidden = !pendente; $('acaoNao').textContent = pendente ? 'Trocar lugar' : 'Pronto';
+  const foto = muda ? cidade.cel[movendo] && cidade.cel[movendo].t : t && ferramenta; $('acaoFoto').hidden = !foto;
+  if (foto && $('acaoFoto').dataset.t !== foto + estacao) { $('acaoFoto').getContext('2d').clearRect(0, 0, 100, 88); miniatura($('acaoFoto'), foto); $('acaoFoto').dataset.t = foto + estacao; }
   if (pendente) { $('acaoTexto').textContent = muda ? nomePredio(cidade.cel[movendo]) : t.nome; $('acaoSim').textContent = `${muda ? 'Mudar' : 'Construir'} por ${reais(custoAqui(pendente[0]))}${!muda && t.mat ? ' + ' + listaMaterial(t.mat) : ''}`; }
   else if (muda) $('acaoTexto').textContent = 'Toque no novo terreno';
-  else $('acaoTexto').textContent = ferramenta === 'evoluir' ? 'Toque ou arraste sobre prédios, praças, usinas ou ruas' : ferramenta === 'demolir' ? 'Arraste sobre o que quer demolir' : t.modo ? `${t.nome}: arraste um dedo. Dois dedos movem o mapa` : `${t.nome}: toque onde quer construir`;
+  else $('acaoTexto').textContent = ferramenta === 'evoluir' ? 'Toque ou arraste sobre prédios, praças, usinas ou ruas' : ferramenta === 'demolir' ? 'Arraste sobre o que quer demolir' : t.modo ? `${t.nome}, ${reais(t.custo)} cada: arraste um dedo no mapa` : `${t.nome}, ${reais(t.custo)}: toque onde quer construir`;
 }
 $('acaoSim').onclick = () => { const l = pendente; pendente = null; if (l) obra(l); mostrarAcao(); };
 $('acaoNao').onclick = () => { if (pendente) { pendente = null; mostrarAcao(); } else escolher('ver'); };
+$('girar').hidden = !V3.ok; $('girar').onclick = () => virar(1);
+// Um quarto de volta por vez; quadro() leva a câmera até lá devagar
+function virar(v) { if (V3.ok) giroAlvo = (Math.round(giroAlvo / (Math.PI / 2)) + v) * Math.PI / 2; }
 
 // Terrenos cobertos pelo gesto atual
 function alcance() {
@@ -180,9 +227,9 @@ mapa.addEventListener('pointerdown', e => {
   if (!cidade) return;
   mapa.setPointerCapture(e.pointerId); $('camadas').hidden = true;
   if (usaDedo !== (e.pointerType === 'touch')) { usaDedo = e.pointerType === 'touch'; mostrarAcao(); }
-  mouse = posicao(e); dedos.set(e.pointerId, mouse);
+  mouse = posicao(e); dedos.set(e.pointerId, mouse); const soFecha = bandejaAberta(); fecharBandeja();
   if (dedos.size === 2) { arrasto = null; pendente = null; mostrarAcao(); pinca = medirPinca(); return; }
-  if (e.button !== 0 || ferramenta === 'ver') { arrasto = { tipo: 'camera', x: e.clientX, y: e.clientY, andou: 0, botao: e.button }; mapa.classList.add('arrastando'); }
+  if (e.button !== 0 || ferramenta === 'ver' || soFecha) { arrasto = { tipo: 'camera', x: e.clientX, y: e.clientY, andou: soFecha ? 99 : 0, botao: e.button }; mapa.classList.add('arrastando'); }
   else if (dentro(...mouse.tile)) arrasto = { tipo: 'obra', inicio: mouse.tile };
 });
 mapa.addEventListener('pointermove', e => {
@@ -192,6 +239,9 @@ mapa.addEventListener('pointermove', e => {
   if (pinca && dedos.size === 2) {
     const n = medirPinca();
     camera.x -= (n.x - pinca.x) / camera.zoom; camera.y -= (n.y - pinca.y) / camera.zoom;
+    // Torcer os dois dedos gira o mapa; uma torcida pequena não conta
+    const volta = Math.atan2(Math.sin(n.ang - pinca.ang), Math.cos(n.ang - pinca.ang)); n.volta = pinca.volta + volta;
+    if (V3.ok && n.d > 50 && (pinca.gira ||= Math.abs(n.volta) > 0.22)) { mudarGiro(giro + volta); giroAlvo = giro; } n.gira = pinca.gira;
     aproximar(n.d / pinca.d, n.x, n.y); pinca = n; return;
   }
   if (arrasto && arrasto.tipo === 'camera') {
@@ -232,13 +282,15 @@ function mostrarAtras() {
   const y = (centroTela(selecao % TAM, Math.floor(selecao / TAM))[1] - camera.y) * camera.zoom + innerHeight / 2, limite = innerHeight * 0.34;
   if (y > limite) { camera.y += (y - limite) / camera.zoom; prenderCamera(); }
 }
-function medirPinca() { const [a, b] = [...dedos.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; }
+function medirPinca() { const [a, b] = [...dedos.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, ang: Math.atan2(b.y - a.y, b.x - a.x), volta: 0, gira: false }; }
 function aproximar(f, px, py) {
   const antes = camera.zoom, z = limitar(antes * f, 0.17, 3);
   const ox = px - mapa.clientWidth / 2, oy = py - mapa.clientHeight / 2;
   camera.x += ox / antes - ox / z; camera.y += oy / antes - oy / z; camera.zoom = z; prenderCamera();
 }
-function prenderCamera() { camera.x = limitar(camera.x, -TAM * LT / 2, TAM * LT / 2); camera.y = limitar(camera.y, 0, TAM * AT + 300 / camera.zoom); }
+function prenderCamera() { // o centro da tela não sai do mapa, para qualquer lado que ele esteja virado
+  const q = noChao(camera.x, camera.y), [x, y] = q.map(v => limitar(v, -2, TAM + 2)); if (x !== q[0] || y !== q[1]) [camera.x, camera.y] = projetar(x, y);
+}
 
 // Em celulares lentos o navegador às vezes não transforma o toque em clique.
 // Aqui o próprio jogo aciona o botão ao levantar o dedo e ignora o clique repetido.
@@ -264,7 +316,8 @@ addEventListener('keydown', e => {
   if (k === ' ') { e.preventDefault(); if (!e.repeat) mudarVelocidade(velocidade ? 0 : ultimaVelocidade); }
   else if ('123'.includes(k)) mudarVelocidade([1, 2, 4][k - 1]);
   else if (k === 'escape') { if (arrasto) arrasto = null; else escolher('ver'); }
-  else if (k === 'b') escolher('demolir');
+  else if (k === 'b') alternar('demolir');
+  else if (k === 'q') virar(-1); else if (k === 'e') virar(1);
   else teclas.add(k);
 });
 addEventListener('keyup', e => teclas.delete(e.key.toLowerCase()));
@@ -294,7 +347,7 @@ function mostrar(texto, tipo, i) {
   if (tipo === 'festa') fogosAte = performance.now() + 5000;
   b.onclick = () => { if (i != null) { const x = i % TAM; [camera.x, camera.y] = centroTela(x, (i - x) / TAM); escolher('ver'); selecao = i; mostrarFicha(); } b.remove(); };
   caixa.append(b);
-  while (caixa.children.length > (innerWidth < 640 ? 2 : 3)) caixa.firstChild.remove();
+  while (caixa.children.length > (innerHeight < 520 ? 1 : celular ? 2 : 3)) caixa.firstChild.remove();
   setTimeout(() => b.remove(), 7000);
 }
 avisar = mostrar;
@@ -332,26 +385,27 @@ function mostrarMissoes() {
   let html, titulo = 'Missões', conta = c.missoes.length;
   if (c.maiorPop < 60) {
     const lista = [
-      ['Abra uma rua: escolha Rua e arraste no mapa', n('rua') + n('avenida') + n('expressa') >= 5],
-      ['Coloque uma turbina eólica perto da rua', a.redes.some(r => r.energia > 0)],
-      ["Coloque uma caixa d'água perto da rua", a.redes.some(r => r.agua > 0)],
-      ['Marque uma zona residencial ao lado da rua', n('res') > 0],
-      ['Marque zonas comercial e industrial', n('com') > 0 && n('ind') > 0],
+      ['Abra uma rua: escolha Rua e arraste no mapa', n('rua') + n('avenida') + n('expressa') >= 5, 'rua'],
+      ['Coloque uma turbina eólica perto da rua', a.redes.some(r => r.energia > 0), 'eolica'],
+      ["Coloque uma caixa d'água perto da rua", a.redes.some(r => r.agua > 0), 'caixa'],
+      ['Coloque casas ao lado da rua', n('res') > 0, 'res'],
+      ['Coloque lojas e fábricas', n('com') > 0 && n('ind') > 0, n('com') ? 'ind' : 'com'],
       ['Chegue a 60 moradores e vire uma Vila', false],
     ];
     const atual = lista.findIndex(p => !p[1]); titulo = 'Primeiros passos'; conta = `${lista.filter(p => p[1]).length}/6`;
     // No celular mostra só o passo atual, para não cobrir o mapa
-    const ver = innerWidth < 640 || innerHeight < 520 ? [lista[atual]] : lista;
-    html = `<ol>${ver.map(p => `<li class="${p[1] ? 'feito' : p === lista[atual] ? 'agora' : ''}">${p[0]}</li>`).join('')}</ol>`;
-  } else html = '';
+    guia = lista[atual][2] || ''; const ver = celular ? [lista[atual]] : lista;
+    html = `<ol>${ver.map(p => `<li class="${p[1] ? 'feito' : p === lista[atual] ? 'agora' : ''}">${p[2] && !p[1] ? `<button data-t="${p[2]}">${p[0]}</button>` : p[0]}</li>`).join('')}</ol>`;
+  } else html = guia = '';
   html += c.missoes.map(m => {
     const d = MISSOES[m.id], v = Math.min(m.alvo, d.valor(c, a)), dias = Math.max(1, Math.ceil((m.ate - c.dia) / PASSOS_DIA));
     return `<button class="missao" data-t="${d.ver}"><small>${d.quem}</small><b>${d.texto(m.alvo)}</b><div class="trilho"><div style="width:${v / m.alvo * 100}%"></div></div><p><span>${num(v)} de ${num(m.alvo)}, ${dias > 1 ? `faltam ${dias} dias` : 'último dia'}</span><strong>${reais(m.premio)}</strong></p></button>`;
   }).join('') || (html ? '' : `<p style="margin:0;color:var(--apagado)">Nenhum pedido agora. Já cumpridas: ${c.feitas}.</p>`);
   if (html === htmlMissoes) return;
   // Ao virar Vila, recolhe o painel no celular para liberar o mapa
-  if (titulo === 'Missões' && $('tituloMissoes').textContent !== titulo && (innerWidth < 640 || innerHeight < 520)) $('missoes').classList.add('fechada');
+  if (titulo === 'Missões' && $('tituloMissoes').textContent !== titulo && celular) $('missoes').classList.add('fechada');
   $('corpoMissoes').innerHTML = htmlMissoes = html; $('tituloMissoes').textContent = titulo; $('contaMissoes').textContent = conta;
+  marcarGuia(); $('corpoMissoes').querySelectorAll('li button').forEach(b => b.onclick = () => escolher(b.dataset.t));
   $('corpoMissoes').querySelectorAll('.missao').forEach(b => b.onclick = () => { if (!TIPOS[b.dataset.t] || liberado(cidade, b.dataset.t)) escolher(b.dataset.t); });
 }
 $('cabMissoes').onclick = () => $('cabMissoes').setAttribute('aria-expanded', !$('missoes').classList.toggle('fechada'));
@@ -473,7 +527,7 @@ function conselho(i, p, a) {
   if (t.faz && cidade.estoque[t.faz[0]] >= capacidade(cidade)) return 'O estoque está cheio. Venda uma parte ou construa um armazém.';
   if (!t.zona || p.n > 3) return '';
   if (a.demanda[p.t] <= 0) return { res: 'Pouca procura por moradia. Crie empregos, melhore a satisfação ou baixe o imposto.', com: 'Pouca procura por lojas. Atraia mais moradores.', ind: 'Pouca procura por fábricas. Atraia mais moradores.' }[p.t];
-  if (p.n === 0) return 'Tudo certo por aqui. Logo surge um prédio.';
+  if (p.n === 0) return 'Tudo certo por aqui. Logo alguém se muda.';
   if (p.t === 'ind') return 'Com escola, polícia e bombeiros por perto, cresce sozinha até o nível 4. Depois, use o botão de subir.';
   const alvo = VALOR_DO_NIVEL(p.n + 1) + 4;
   return a.valor[i] >= alvo ? 'O bairro é valorizado. Até o nível 4, o prédio cresce sozinho em breve.' : `Para crescer sozinho, o terreno precisa valer ${alvo}. Praças, escola e hospital ajudam; poluição atrapalha.`;
@@ -592,7 +646,7 @@ function quadro(ms) {
   // Aparelho lento: desenha com menos pontos, para continuar fluido
   if (cidade && bruto < 0.5) { lentos = limitar(lentos + (bruto > 0.034 ? 1 : -0.7), 0, 90); if (lentos >= 90 && qualidade > 1) { qualidade -= 0.5; lentos = 0; ajustarTela(); } else if (lentos >= 90 && qualidade === 1 && bruto > 0.06 && (devicePixelRatio || 1) >= 1) { qualidade = 0.8; ajustarTela(); } }
   if (!cidade) return;
-  const parado = velocidade === 0 || !!document.querySelector('dialog[open]');
+  const parado = velocidade === 0 || !!document.querySelector('dialog[open]') || !$('deitar').hidden;
   if (!parado && !cidade.falida) {
     acumulado += dt * velocidade / SEGUNDOS_PASSO;
     let passou = false;
@@ -604,6 +658,7 @@ function quadro(ms) {
     moverBarcos(cidade, dados, dt * [0, 1, 1.5, 0, 2.2][velocidade]);
   }
   moverComTeclas(dt);
+  if (giro !== giroAlvo && !pinca) mudarGiro(Math.abs(giroAlvo - giro) < 0.002 ? giroAlvo : giro + (giroAlvo - giro) * Math.min(1, dt * 7));
 
   if (numeroEstacao(cidade) !== estacao) { mudarEstacao(numeroEstacao(cidade)); chaoMudou = true; montarFerramentas(); minutoAntes = ''; }
   if (ferramenta === 'mover' && !cidade.cel[movendo]) escolher('ver');

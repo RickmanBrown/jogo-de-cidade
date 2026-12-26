@@ -6,7 +6,7 @@ const contar = (c, f) => c.cel.reduce((s, p) => s + (p && f(p) ? 1 : 0), 0);
 // quando = a missão faz sentido agora? | alvo = meta sorteada | valor = progresso atual
 const primeiro = (tipo, quem, texto, premio) => ({
   quem, texto: () => texto, premio, dias: 3, ver: tipo,
-  quando: (c, a) => liberado(c, tipo) && !a.conta[tipo], alvo: () => 1, valor: (c, a) => a.conta[tipo] || 0,
+  quando: (c, a) => faltaFaz(c, tipo) && !a.conta[tipo], alvo: () => 1, valor: (c, a) => a.conta[tipo] || 0,
 });
 const atracoes = a => Object.keys(a.conta).filter(t => TIPOS[t].turismo).length;
 const melhoradas = c => contar(c, p => !TIPOS[p.t].zona && !ehChao(p) && p.n > 0);

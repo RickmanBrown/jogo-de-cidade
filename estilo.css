@@ -11,12 +11,13 @@
 [hidden] { display: none !important; }
 html, body { overscroll-behavior: none; }
 body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; background: #b4c0b0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.vazio { background: linear-gradient(#1b232c, #4a4642); } .vazio #mapa { visibility: hidden; }
+.vazio { background: linear-gradient(#1b232c, #4a4642); } .vazio :is(#mapa, #mundo) { visibility: hidden; }
 .vazio :is(#topo, #base, #missoes, #lado) { display: none; }
 button, input { font: inherit; color: inherit; } button { cursor: pointer; border: 0; background: none; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--amarelo); outline-offset: 2px; }
+#mundo { position: fixed; inset: 0; width: 100%; height: 100%; }
 #mapa { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; } /* Bordas levemente escuras, como numa foto */
-#lente { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 58%, #0a101638 100%); } .vazio #lente { display: none; }
+#lente { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 70%, #0a10161c 100%); } .vazio #lente { display: none; }
 #mapa.arrastando { cursor: grabbing !important; }
 
 .placa { background: var(--azul); color: #fff; border-radius: 9px; padding: 8px 20px 9px; text-align: center; font-family: var(--placa); box-shadow: inset 0 0 0 3px var(--azul), inset 0 0 0 4.5px #fff, var(--sombra); }
@@ -104,21 +105,58 @@ dialog h2 { font: 700 25px/1.1 var(--placa); margin: 0 0 10px; } dialog h3 { fon
 @media (max-width: 1100px) { #topo { flex-wrap: wrap; gap: 6px; justify-content: space-between; } .numeros { order: 3; width: 100%; } .dado { flex: 1; } #missoes, #ficha, #lado, #camadas, #mensagens { top: calc(150px + var(--t)); } }
 /* Celular em pé */
 @media (max-width: 640px) {
-  #abas button { flex: none; padding: 0 11px; }
   #topo { top: calc(6px + var(--t)); left: 6px; right: 6px; flex-wrap: nowrap; display: grid; grid-template-columns: minmax(0, 1fr) auto; } .placa:not(.grande) { padding: 6px 12px; } .placa:not(.grande) b { font-size: 18px; } .placa:not(.grande) small { font-size: 13px; display: block; line-height: 1.1; }
   .tempo { padding: 4px 6px; gap: 6px; } #astro { width: 22px; height: 22px; } .relogio { gap: 5px; } #hora { font-size: 17px; min-width: 42px; } #data { display: block; line-height: 1.1; } #data span { display: none; } #velocidades button { width: 33px; height: 40px; }
   .numeros { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); } .dado { padding: 4px 10px 5px; } .dado i { display: none; } .dado b { font-size: 16px; } .dado:nth-child(4)::before { display: none; } .medidor { margin-top: 2px; height: 4px; } .dado span { line-height: 1.15; }
   #missoes, #lado, #camadas { top: calc(164px + var(--t)); } #missoes { left: 6px; width: min(280px, calc(100vw - 70px)); } #lado { right: 6px; } #cabMissoes { padding: 9px 12px; min-height: 46px; } #mais, #menos { display: none; } #camadas { right: 58px; }
   #mensagens { top: auto; bottom: calc(222px + var(--b)); width: calc(100vw - 20px); flex-direction: column-reverse; } #ficha { top: auto; bottom: calc(168px + var(--b)); left: 8px; right: 8px; width: auto; max-height: 42dvh; z-index: 6; } #legenda { left: 6px; width: 190px; }
-  .ferramenta { width: 65px; } .sempre .ferramenta { width: 50px; } .sempre .ferramenta { width: 46px; } .sempre .ferramenta[data-t=evoluir] { width: 58px; font-size: 12px; } #ferramentas { gap: 3px; scroll-padding-left: 164px; } .grupo > div { gap: 1px; }
   #menu { width: calc(100vw - 20px); }
 }
 /* Celular deitado */
 @media (max-height: 520px) {
   #topo { top: calc(6px + var(--t)); flex-wrap: nowrap; gap: 6px; } .placa:not(.grande) { padding: 4px 12px; max-width: 130px; } .placa:not(.grande) b { font-size: 16px; } .numeros { order: 0; width: auto; } .dado { padding: 4px 9px; min-width: 0; } .dado i, .medidor { display: none; } .dado b { font-size: 15px; } .tempo { padding: 3px 6px; gap: 6px; } #hora { font-size: 16px; } #velocidades button { width: 30px; height: 36px; }
   #missoes, #lado, #camadas, #mensagens { top: calc(62px + var(--t)); } #mais, #menos { display: none; } #mensagens { left: 62%; } #ficha { top: calc(62px + var(--t)); bottom: auto; max-height: calc(100dvh - 160px); left: auto; right: calc(64px + var(--d)); width: 270px; }
-  #base { display: grid; grid-template-columns: auto minmax(0, 1fr); } #abas { padding: 5px; display: grid; grid-template-columns: repeat(5, auto); align-content: start; } #abas button { min-height: 44px; font-size: 13px; padding: 0 5px; } #demanda { display: none; } .ferramenta { min-height: 74px; } .ferramenta canvas, .ferramenta svg { height: 36px; } #legenda { bottom: calc(100px + var(--b)); } #corpoMissoes { max-height: 34vh; }
+  #corpoMissoes { max-height: 34vh; }
   #capa { aspect-ratio: 960/200; object-fit: cover; }
 }
 @media (max-width: 780px) and (max-height: 520px) { #verTransito, #data { display: none; } }
+/* Doca do celular: categorias sempre à vista, itens numa bandeja que abre por cima */
+.celular #base { display: flex; flex-direction: column; left: 0; right: 0; bottom: 0; transform: none; max-width: none; border-radius: 0; padding: 0 var(--d) var(--b) var(--e); }
+.celular #abas { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 4px 5px; overflow: visible; }
+.celular #abas button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: auto; min-height: 52px; padding: 2px 0 4px; border-radius: 9px; font: 600 12.5px/1.1 var(--placa); color: #e6ebef; position: relative; }
+.celular #abas canvas { width: 40px; height: 33px; margin-bottom: 1px; } .celular #abas svg { width: 33px; height: 33px; padding: 3px; margin-bottom: 1px; }
+.celular #abas .ativo { background: var(--amarelo); color: var(--tinta); }
+.celular #abas [data-t=evoluir]:not(.ativo) { color: #a9efbf; } .celular #abas [data-t=evoluir]:not(.ativo) svg { stroke: #7fe39d; } .celular #abas [data-t=demolir]:not(.ativo) { color: #ffb9ae; } .celular #abas [data-t=demolir]:not(.ativo) svg { stroke: #ff9686; }
+.celular #demanda { display: none; }
+.celular #fila { display: none; padding: 0; order: -1; } .celular .aberta #fila { display: block; animation: sobe .16s ease-out; }
+@keyframes sobe { from { opacity: 0; transform: translateY(16px); } }
+.celular #ferramentas { padding: 7px 8px; gap: 0; background: #333a42; } .celular .grupo > div { gap: 6px; }
+.celular #ferramentas .ferramenta { width: 92px; min-height: 104px; background: #ffffff12; padding: 5px 4px 6px; font-size: 13px; } .celular #ferramentas .ferramenta canvas { width: 68px; height: 56px; } .celular #ferramentas .ferramenta.ativo { background: var(--amarelo); }
+.celular #ferramentas .ferramenta small { color: #ffe08a; font: 600 13px/1.1 var(--placa); white-space: nowrap; margin-top: auto; } .celular #ferramentas .presa small { color: #98a1a9; } .celular #ferramentas .ativo small { color: #5b4800; }
+#acaoFoto { width: 50px; height: 44px; flex: none; margin: -4px 0; } #acao span { min-width: 90px; }
+.celular #acao { padding: 6px 6px 6px 12px; max-width: calc(100% - 16px); } .celular #acaoFoto { margin-left: -6px; }
+/* O que tocar agora, nos primeiros passos */
+.guia { animation: chama 1.3s ease-in-out infinite; } @keyframes chama { 50% { box-shadow: inset 0 0 0 2px var(--amarelo), 0 0 12px #f2c23099; } }
+#abas .guia, .ferramenta.guia { box-shadow: inset 0 0 0 2px #f2c23088; }
+#missoes li button { padding: 2px 0; text-align: left; font-weight: inherit; text-decoration: underline; text-decoration-color: var(--amarelo); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+/* Celular em pé: doca em duas fileiras */
+@media (max-width: 640px) {
+  .celular #mensagens { bottom: calc(190px + var(--b)); } .celular #ficha { bottom: calc(122px + var(--b)); max-height: 46dvh; } .celular #legenda { bottom: calc(124px + var(--b)); }
+}
+/* Celular deitado: doca em uma fileira */
+@media (max-height: 520px) {
+  .celular #abas { grid-template-columns: repeat(12, minmax(0, 1fr)); padding: 3px 4px; } .celular #abas button { min-height: 48px; font-size: 12px; } .celular #abas canvas { width: 36px; height: 30px; } .celular #abas svg { width: 30px; height: 30px; }
+  .celular #ferramentas { padding: 6px 8px; } .celular #ferramentas .ferramenta { width: 88px; min-height: 90px; font-size: 12.5px; } .celular #ferramentas .ferramenta canvas { width: 58px; height: 46px; }
+  .celular .dado { flex: 1 1 auto; padding: 4px 8px; display: flex; flex-direction: column; justify-content: center; }
+  .celular #lado { gap: 5px; } .celular #lado button { width: 44px; height: 44px; padding: 10px; }
+  .celular #missoes { width: 236px; } .celular #missoes.fechada { width: auto; } .celular #cabMissoes { min-height: 44px; padding: 7px 12px; }
+  .celular #ficha { max-height: calc(100dvh - 124px); } .celular #legenda { bottom: calc(62px + var(--b)); } .celular #mensagens { left: 50%; width: min(360px, 42vw); }
+}
+
+/* Levar a cidade e virar o aparelho */
+.viagem { display: flex; gap: 8px; margin-top: 12px; } .viagem button { flex: 1; padding: 8px 10px; font-size: 14px; }
+#levar textarea { width: 100%; font: 13px/1.35 ui-monospace, Consolas, monospace; padding: 10px; border: 1px solid #a5abbb; border-radius: 9px; background: #fff; color: var(--apagado); resize: none; word-break: break-all; user-select: text; -webkit-user-select: text; margin: 4px 0 8px; } #levar .passos { margin: 0 0 8px; padding-left: 20px; } #levar p { margin: 0 0 8px; } #levar .nota { margin: 14px 0 0; font-size: 14px; color: var(--apagado); } .largo { width: 100%; }
+#levar .achou { background: #e3ecfb; border-radius: 9px; padding: 9px 12px; margin-top: 10px; } #levar .achou b { display: block; font: 700 19px var(--placa); }
+#deitar { position: fixed; inset: 0; z-index: 20; background: #1f4c94; color: #fff; display: grid; justify-items: center; align-content: center; gap: 8px; text-align: center; padding: 24px; } #deitar svg { width: 170px; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; } #deitar b { font: 700 28px var(--placa); } #deitar p { margin: 0; font-size: 17px; color: #dfe7fb; } #deitar button { margin-top: 18px; min-height: 48px; padding: 0 20px; border-radius: 9px; background: #ffffff26; font-weight: 600; }
+.aparelho { transform-origin: 60px 45px; animation: vira 2.6s ease-in-out infinite; } @keyframes vira { 0%, 25% { transform: rotate(0); } 55%, 90% { transform: rotate(-90deg); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

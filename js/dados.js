@@ -26,9 +26,9 @@ const TIPOS = {
   ponto:      { nome: 'Ponto de ônibus', grupo: 'Vias', custo: 300, manut: 100, raio: 5, libera: 200, transporte: 0.5, semRede: true, desc: 'Metade dos trabalhadores em volta deixa o carro em casa.' },
   metro:      { nome: 'Estação de metrô', grupo: 'Vias', custo: 3500, mat: { aco: 16, tijolo: 10 }, manut: 320, raio: 9, libera: 800, transporte: 0.2, desc: 'De cada dez trabalhadores em volta, oito deixam o carro em casa.' },
 
-  res:        { nome: 'Residencial', grupo: 'Zonas', custo: 20, manut: 0, modo: 'area', zona: true, desc: 'Onde as pessoas moram.' },
-  com:        { nome: 'Comercial', grupo: 'Zonas', custo: 30, manut: 0, modo: 'area', zona: true, desc: 'Lojas e escritórios. Dá empregos e precisa de moradores.' },
-  ind:        { nome: 'Industrial', grupo: 'Zonas', custo: 30, manut: 0, modo: 'area', zona: true, polui: [0, 10, 12, 13, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26], desc: 'Muitos empregos, mas polui. Deixe longe das casas.' },
+  res:        { nome: 'Casas', grupo: 'Zonas', custo: 20, manut: 0, modo: 'area', zona: true, desc: 'Onde as pessoas moram. Arraste ao lado da rua para fazer várias de uma vez.' },
+  com:        { nome: 'Lojas', grupo: 'Zonas', custo: 30, manut: 0, modo: 'area', zona: true, desc: 'Lojas e escritórios. Dá empregos e precisa de moradores.' },
+  ind:        { nome: 'Fábricas', grupo: 'Zonas', custo: 30, manut: 0, modo: 'area', zona: true, polui: [0, 10, 12, 13, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26], desc: 'Muitos empregos, mas polui. Deixe longe das casas.' },
 
   eolica:     { nome: 'Turbina eólica', grupo: 'Energia e água', custo: 600, manut: 80, energia: 80, desc: 'Energia limpa em pequena quantidade.' },
   carvao:     { nome: 'Usina a carvão', grupo: 'Energia e água', custo: 3000, mat: { tijolo: 10, aco: 3 }, manut: 520, energia: 600, polui: 40, libera: 150, desc: 'Muita energia, muita fumaça.' },
@@ -51,15 +51,15 @@ const TIPOS = {
   vidraria:   { nome: 'Vidraria', grupo: 'Produção', custo: 2200, manut: 180, faz: ['vidro', 24], usa: { pedra: 1.2 }, vagas: 18, polui: 9, libera: 200, desc: 'Derrete areia e faz vidro para janelas e fachadas.' },
   marcenaria: { nome: 'Marcenaria', grupo: 'Produção', custo: 1800, manut: 140, faz: ['moveis', 16], usa: { madeira: 1.8 }, vagas: 14, libera: 250, desc: 'Mesas, portas e armários para os prédios mais altos.' },
 
-  posto:      { nome: 'Posto de saúde', grupo: 'Serviços', custo: 600, mat: { tijolo: 6, madeira: 4 }, manut: 140, raio: 6, libera: 150, cob: 'hospital', desc: 'Vacinas e consultas para um bairro, com uma ambulância. Mais barato que o hospital.' },
+  hospital:   { nome: 'Hospital', grupo: 'Emergência', custo: 2500, mat: { tijolo: 14, aco: 6, vidro: 6 }, manut: 640, raio: 11, cob: 'hospital', desc: 'Cuida de uma região grande e tem duas ambulâncias, que atendem os chamados pelas ruas.' },
+  posto:      { nome: 'Posto de saúde', grupo: 'Emergência', custo: 600, mat: { tijolo: 6, madeira: 4 }, manut: 140, raio: 6, cob: 'hospital', desc: 'Vacinas e consultas para um bairro, com uma ambulância. Mais barato que o hospital.' },
+  policia:    { nome: 'Delegacia', grupo: 'Emergência', custo: 1000, mat: { tijolo: 8, madeira: 4 }, manut: 280, raio: 9, cob: 'policia', desc: 'As viaturas atendem os chamados pelas ruas. Também evita metade dos crimes por perto.' },
+  bombeiros:  { nome: 'Corpo de Bombeiros', grupo: 'Emergência', custo: 1000, mat: { tijolo: 8, madeira: 4 }, manut: 280, raio: 10, cob: 'bombeiros', desc: 'Os caminhões saem para apagar incêndios. Também previne o fogo por perto.' },
+  galeria:    { nome: 'Galeria de chuva', grupo: 'Emergência', custo: 400, mat: { tijolo: 4 }, manut: 40, raio: 6, libera: 80, drena: true, semRede: true, desc: 'Bueiros e canos que levam a água embora. As ruas em volta não alagam na tempestade.' },
+  piscinao:   { nome: 'Piscinão', grupo: 'Emergência', custo: 2400, mat: { tijolo: 16, aco: 4 }, manut: 140, raio: 12, libera: 500, drena: true, semRede: true, desc: 'Reservatório enorme que segura a água da tempestade de uma região inteira.' },
+  paraRaios:  { nome: 'Para-raios', grupo: 'Emergência', custo: 700, mat: { aco: 2 }, manut: 30, raio: 8, libera: 100, semRede: true, desc: 'Atrai os raios da tempestade e leva a descarga para o chão. Evita incêndio e apagão em volta.' },
   biblioteca: { nome: 'Biblioteca', grupo: 'Serviços', custo: 700, mat: { tijolo: 6, madeira: 6 }, manut: 140, raio: 6, libera: 150, cob: 'escola', desc: 'Livros, computadores e aulas para um bairro.' },
   escola:     { nome: 'Escola', grupo: 'Serviços', custo: 1200, mat: { tijolo: 8, madeira: 6 }, manut: 320, raio: 8, libera: 60, cob: 'escola', desc: 'Valoriza o bairro e ajuda a indústria a evoluir.' },
-  policia:    { nome: 'Polícia', grupo: 'Serviços', custo: 1000, mat: { tijolo: 8, madeira: 4 }, manut: 280, raio: 9, libera: 100, cob: 'policia', desc: 'As viaturas atendem os chamados pelas ruas. Também evita metade dos crimes por perto.' },
-  bombeiros:  { nome: 'Bombeiros', grupo: 'Serviços', custo: 1000, mat: { tijolo: 8, madeira: 4 }, manut: 280, raio: 10, libera: 100, cob: 'bombeiros', desc: 'Os caminhões saem para apagar incêndios. Também previne o fogo por perto.' },
-  hospital:   { nome: 'Hospital', grupo: 'Serviços', custo: 2500, mat: { tijolo: 14, aco: 6, vidro: 6 }, manut: 640, raio: 11, libera: 300, cob: 'hospital', desc: 'Cuida de uma região grande e tem duas ambulâncias, que atendem os chamados pelas ruas.' },
-  galeria:    { nome: 'Galeria de chuva', grupo: 'Serviços', custo: 400, mat: { tijolo: 4 }, manut: 40, raio: 6, libera: 80, drena: true, semRede: true, desc: 'Bueiros e canos que levam a água embora. As ruas em volta não alagam na tempestade.' },
-  piscinao:   { nome: 'Piscinão', grupo: 'Serviços', custo: 2400, mat: { tijolo: 16, aco: 4 }, manut: 140, raio: 12, libera: 500, drena: true, semRede: true, desc: 'Reservatório enorme que segura a água da tempestade de uma região inteira.' },
-  paraRaios:  { nome: 'Para-raios', grupo: 'Serviços', custo: 700, mat: { aco: 2 }, manut: 30, raio: 8, libera: 100, semRede: true, desc: 'Atrai os raios da tempestade e leva a descarga para o chão. Evita incêndio e apagão em volta.' },
   prefeitura: { nome: 'Prefeitura', grupo: 'Serviços', custo: 4000, mat: { tijolo: 16, vidro: 6, moveis: 4 }, manut: 240, libera: 300, unico: true, alegra: 5, desc: 'O seu gabinete. A cidade toda fica mais satisfeita.' },
   universidade: { nome: 'Universidade', grupo: 'Serviços', custo: 8000, mat: { tijolo: 24, aco: 10, vidro: 12, moveis: 10 }, manut: 900, raio: 16, libera: 1000, cob: 'escola', alegra: 2, unico: true, desc: 'Ensino para quase toda a cidade e muita gente jovem nas ruas.' },
 
@@ -114,14 +114,15 @@ const VALOR_DO_NIVEL = n => n < 3 ? 0 : n < 5 ? 34 : n < 7 ? 42 : n < 9 ? 48 : n
 const NOMES_REGIAO = ['Vale do Lago', 'Morro Verde', 'Lagoa Norte', 'Praia Norte', 'Sítio do Poente', 'Centro Velho', 'Centro', 'Praia Central', 'Lago Grande', 'Bairro Sul', 'Jardim do Sul', 'Porto Novo', 'Lagoa do Sul', 'Beira Rio', 'Foz do Rio', 'Praia das Ilhas'];
 
 const NOME_NIVEL = {
-  res: ['Terreno residencial', 'Casa', 'Prédio de apartamentos', 'Torre residencial'],
-  com: ['Terreno comercial', 'Loja', 'Galeria', 'Torre de escritórios'],
-  ind: ['Terreno industrial', 'Oficina', 'Fábrica', 'Complexo industrial'],
+  res: ['Casa à venda', 'Casa', 'Prédio de apartamentos', 'Torre residencial'],
+  com: ['Loja para alugar', 'Loja', 'Galeria', 'Torre de escritórios'],
+  ind: ['Oficina vazia', 'Oficina', 'Fábrica', 'Complexo industrial'],
 };
 
 // Cada terreno sorteia um número (v) que define o modelo e a combinação de cores.
 // São 12 modelos de casa e 12 de loja nos níveis 1 a 4; depois vêm prédios e torres, cada vez mais altos.
 const COMBINACOES = 36;
+const modeloNovo = i => (Math.imul(i + 7, 2654435761) >>> 9) % COMBINACOES; // o modelo que nasce em cada terreno: o mesmo que aparece antes de construir
 // Níveis 1 a 4: três modelos de casa ou de loja em cada um, do mais simples ao mais caprichado
 const GRUPOS = { res: [, [0, 6, 9], [3, 10, 11], [4, 5, 8], [1, 2, 7]], com: [, [0, 1, 5], [3, 10, 11], [2, 4, 6], [7, 8, 9]] };
 const faixa = n => n < 1 ? 0 : n < 5 ? 1 : n < 9 ? 2 : 3; // casa, prédio médio ou torre
@@ -150,7 +151,7 @@ const MODELOS = {
   [['Torre Cristal', 'Escritórios com paredes de vidro e antena no topo.'], ['Centro Empresarial', 'Muitas empresas e elevadores sempre cheios.'], ['Torre Aurora', 'Topo inclinado que brilha no pôr do sol.'], ['Banco Central', 'Pedra clara, cobre no topo e muita segurança.'], ['Torre Espiral', 'Cada andar gira um pouco em relação ao de baixo.'], ['Torre Agulha', 'A mais fina da cidade, com luz no alto.']]],
   ind: [null, [['Oficina', 'Consertos, solda e rádio ligado o dia todo.'], ['Depósito', 'Contêineres chegam e saem a toda hora.'], ['Serraria', 'Toras de reflorestamento viram tábuas e móveis.']], [['Fábrica', 'Linha de produção com turnos de dia e de noite.'], ['Cervejaria', 'Tanques de cobre e cheiro de malte no ar.'], ['Tecelagem', 'Fios, tecidos e máquinas que não param.']], [['Complexo industrial', 'Muitos empregos, muita produção e bastante fumaça.']]],
 };
-const TERRENO_VAZIO = { res: 'Terreno reservado para moradia. Uma casa surge aqui quando há procura, energia e água.', com: 'Terreno reservado para lojas. Precisa de moradores por perto, energia e água.', ind: 'Terreno reservado para fábricas. Precisa de trabalhadores, energia e água.' };
+const TERRENO_VAZIO = { res: 'Casa nova, esperando a primeira família. Alguém se muda quando há procura, energia e água.', com: 'Loja nova, esperando quem alugue. Precisa de moradores na cidade, energia e água.', ind: 'Oficina nova, esperando quem trabalhe nela. Precisa de moradores na cidade, energia e água.' };
 const modeloDe = p => { const m = MODELOS[p.t] && MODELOS[p.t][faixa(p.n)]; return m ? m[p.n < 5 && GRUPOS[p.t] ? GRUPOS[p.t][p.n][p.v % 3] : p.v % m.length] : null; };
 const nomePredio = p => { const m = modeloDe(p); return m ? m[0] : NOME_NIVEL[p.t] ? NOME_NIVEL[p.t][faixa(p.n)] : TIPOS[p.t].nome; };
 const descricaoPredio = p => { const m = modeloDe(p); return m ? m[1] : TERRENO_VAZIO[p.t] || TIPOS[p.t].desc; };

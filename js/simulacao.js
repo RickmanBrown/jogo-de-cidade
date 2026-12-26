@@ -80,6 +80,9 @@ function custoDe(c, tipo, i) {
   return ehAgua(c.terreno[i]) && TIPOS[tipo].ponte ? TIPOS[tipo].ponte : TIPOS[tipo].custo;
 }
 const liberado = (c, tipo) => c.maiorPop >= (TIPOS[tipo].libera || 0);
+// Hospital, delegacia e bombeiros podem ser comprados desde o começo, mas os moradores só passam a cobrar depois
+const COBRAM = { policia: 100, bombeiros: 100, hospital: 300 };
+const faltaFaz = (c, tipo) => liberado(c, tipo) && c.maiorPop >= (COBRAM[tipo] || 0);
 
 // Devolve null se pode construir, ou o motivo de não poder.
 function impedimento(c, tipo, x, y) {
@@ -123,7 +126,7 @@ function construir(c, tipo, lista) {
     gastarMaterial(c, mat);
     const antes = c.cel[i], t = TIPOS[tipo];
     if (t.trilho && antes) { c.cel[i] = { ...antes, tr: 1 }; continue; } // o trilho cruza a rua
-    c.cel[i] = { t: tipo, n: 0, v: Math.floor(Math.random() * COMBINACOES), fogo: 0, ...(t.via && ehTrilho(antes) ? { tr: 1 } : {}) };
+    c.cel[i] = { t: tipo, n: 0, v: modeloNovo(i), fogo: 0, ...(t.via && ehTrilho(antes) ? { tr: 1 } : {}) };
     if (!t.via && !t.zona && !t.trilho) c.cel[i].obra = esperarEntrega(c, i, mat, novaObra(c, passosDaObra(tipo)), 3);
   }
   return { feitos, gasto, motivo, mat: feitos ? mat : {} };
@@ -333,7 +336,7 @@ function analisar(c) {
 
   // 7. Felicidade de cada casa. Serviços só fazem falta depois de liberados.
   let soma = 0;
-  const servico = (tipo, i, peso) => a.cob[tipo][i] > 0 ? peso : liberado(c, tipo) && c.maiorPop > 150 ? -peso * 0.6 : 0;
+  const servico = (tipo, i, peso) => a.cob[tipo][i] > 0 ? peso : faltaFaz(c, tipo) && c.maiorPop > 150 ? -peso * 0.6 : 0;
   for (const i of predios) {
     const p = c.cel[i];
     if (p.t !== 'res') continue;

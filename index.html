@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Jogo de Cidade</title>
-<meta name="claude:search" content="Jogo de construir e administrar uma cidade, no estilo dos clássicos city builders. A pessoa abre ruas, marca zonas, cuida de energia, água, trânsito e orçamento, cumpre missões dos moradores e decide acontecimentos. Casas sobem até o nível 14 e viram arranha-céus, com obras em etapas e materiais feitos em fazendas, minas e metalúrgicas. Dá para comprar terrenos e crescer até o mar. Tem quatro estações do ano e sons da cidade. Visual isométrico realista, com dia e noite, sombras, trânsito e pedestres. Funciona no celular e no computador.">
+<meta name="claude:search" content="Jogo de construir e administrar uma cidade, no estilo dos clássicos city builders. A pessoa abre ruas, marca zonas, cuida de energia, água, trânsito e orçamento, cumpre missões dos moradores e decide acontecimentos. Casas sobem até o nível 14 e viram arranha-céus, com obras em etapas e materiais feitos em fazendas, minas e metalúrgicas. Dá para comprar terrenos e crescer até o mar. Tem quatro estações do ano e sons da cidade. Prédios em 3D e câmera que gira, com dia e noite, sombras, trânsito e pedestres. Funciona no celular e no computador.">
 <meta name="theme-color" content="#262b31">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Cidade">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="estilo.css">
 </head>
@@ -41,6 +42,7 @@
   <button id="btCamadas" title="Ver mapas" aria-label="Ver mapas"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg></button>
   <button id="btEstoque" title="Estoque de materiais" aria-label="Estoque de materiais"><svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9M7.5 5.5l9 5"/></svg></button>
   <button id="som" title="Som" aria-label="Ligar ou desligar o som"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="ondas" d="M15.5 9a4 4 0 010 6M18.2 6.3a8 8 0 010 11.4"/><path class="mudo" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+  <button id="girar" title="Girar o mapa (Q e E)" aria-label="Girar o mapa"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.6-5.9M20 3v4.5h-4.5"/><path d="M12 9l3 1.7v2.8L12 15l-3-1.5v-2.8z"/></svg></button>
   <button id="mais" title="Aproximar" aria-label="Aproximar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   <button id="menos" title="Afastar" aria-label="Afastar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
   <button id="desfazer" title="Desfazer (Ctrl+Z)" aria-label="Desfazer a última obra" hidden><svg viewBox="0 0 24 24"><path d="M8 5L3 10l5 5M3 10h11a6 6 0 010 12h-3"/></svg></button>
@@ -50,7 +52,7 @@
 <div id="etiqueta" hidden></div>
 
 <footer id="base">
-  <div id="acao" hidden><span id="acaoTexto"></span><button id="acaoSim" class="amarelo" hidden></button><button id="acaoNao">Fechar</button></div>
+  <div id="acao" hidden><canvas id="acaoFoto" width="100" height="88"></canvas><span id="acaoTexto"></span><button id="acaoSim" class="amarelo" hidden></button><button id="acaoNao">Fechar</button></div>
   <nav id="abas"></nav>
   <div id="fila">
     <div id="demanda" title="Procura por novos prédios">
@@ -70,11 +72,14 @@
     <button type="submit" id="btFundar" class="principal">Fundar cidade</button>
     <p id="avisoApagar" hidden>Fundar uma nova cidade apaga a que está salva.</p>
   </form>
+  <div class="viagem"><button id="btLevar" class="secundario" hidden>Levar para outro aparelho</button><button id="btTrazer" class="secundario">Trazer uma cidade</button></div>
 </dialog>
 <dialog id="evento"></dialog>
 <dialog id="orcamento"></dialog>
 <dialog id="estoque"></dialog>
 <dialog id="falencia"></dialog>
+<dialog id="levar"></dialog>
+<div id="deitar" hidden><svg viewBox="0 0 120 90" aria-hidden="true"><g class="aparelho"><rect x="42" y="12" width="36" height="66" rx="6"/><path d="M56 71h8"/></g></svg><b>Vire o celular de lado</b><p>Deitado, cabe muito mais cidade na tela.</p><button id="ficarEmPe">Jogar em pé</button></div>
 
 <script src="js/dados.js"></script>
 <script src="js/simulacao.js"></script>
@@ -86,7 +91,10 @@
 <script src="js/construcoes.js"></script>
 <script src="js/lazer.js"></script>
 <script src="js/desenho.js"></script>
+<script src="js/modelos.js"></script>
+<script src="js/cena3d.js"></script>
 <script src="js/sons.js"></script>
 <script src="js/interface.js"></script>
+<script src="js/transferir.js"></script>
 </body>
 </html>

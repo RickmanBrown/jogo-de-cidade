@@ -15,26 +15,31 @@ function canais(cor) {
 }
 const tom = (cor, f) => `rgb(${canais(cor).map(v => Math.round(limitar(f > 1 ? v + (255 - v) * (f - 1) : v * f, 0, 255))).join(',')})`;
 // Ponto no losango (x e y de 0 a 1, z em pixels), relativo ao centro do terreno
-const P = (x, y, z = 0) => [(x - y) * LT / 2, (x + y) * AT / 2 - AT / 2 - z];
+// Com o 3D ligado, 'gravando' anota cada peça pintada e a transforma em volume (veja modelos.js).
+let gravando = null, girarP = false, giro = 0, cosG = 1, senG = 0;
+const P = (x, y, z = 0) => {
+  if (girarP) { const u = x - 0.5, v = y - 0.5; x = 0.5 + u * cosG - v * senG; y = 0.5 + u * senG + v * cosG; }
+  const q = [(x - y) * LT / 2, (x + y) * AT / 2 - AT / 2 - z]; if (gravando) gravando.ponto(q, x, y, z); return q;
+};
 
 // ---------- Estações ----------
 let estacao = 0; // 0 primavera, 1 verão, 2 outono, 3 inverno
 const GRAMADOS = new Set(['#86ba62', '#8fbf6a', '#93c46c', '#7dbb5e', '#a7c47a', '#74ad55', '#3f8f49', '#4f9a4e', '#6fb75f']);
-const COR_GRAMADO = ['#83a05a', '#76964e', '#ac9a58', '#dde6eb'];
+const COR_GRAMADO = ['#7cc24a', '#66b23f', '#c9a94a', '#e6eff4'];
 function folha(cor) {
-  const h = parseInt(cor.slice(3, 5), 16) % 4, verde = ['#557f43', '#66904a', '#46733f', '#769650'][h];
-  return [[verde, '#ea9cc2', verde, '#f0cd48'][h], ['#47733a', '#578242', '#3b6636', '#648a45'][h], ['#dc8a2c', '#c9552f', '#e3b23c', '#ab6630'][h], '#7d968c'][estacao];
+  const h = parseInt(cor.slice(3, 5), 16) % 4, verde = ['#3f9a3c', '#5bb043', '#2f8a41', '#7dbb3f'][h];
+  return [[verde, '#f58fc0', verde, '#ffd23c'][h], ['#2f8f38', '#4aa63e', '#26803a', '#63ae3c'][h], ['#f0902a', '#e0552c', '#f5bd35', '#c46a2c'][h], '#86a89c'][estacao];
 }
 const comNeve = (cor, neve = '#edf3f6') => estacao === 3 ? neve : cor;
 
 // ---------- Materiais ----------
-// Cores vivas viram cores de construção: menos saturadas e um pouco mais quentes
+// Realça um pouco as cores, para a cidade ficar viva e alegre
 const naturais = new Map();
 function natural(cor) {
   if (typeof cor !== 'string' || cor.startsWith('rgba') || cor.length === 9) return cor;
   let r = naturais.get(cor); if (r) return r;
   const v = canais(cor), l = v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11;
-  r = `rgb(${v.map((q, k) => Math.round(limitar((q + (l - q) * 0.27) * [0.985, 0.96, 0.92][k], 0, 255))).join(',')})`;
+  r = `rgb(${v.map((q, k) => Math.round(limitar((q + (q - l) * 0.2) * [1.03, 1.02, 1][k], 0, 255))).join(',')})`;
   if (naturais.size > 4000) naturais.clear();
   naturais.set(cor, r); return r;
 }
@@ -54,10 +59,10 @@ function forma(g, tracar, cor, luz) {
     lampadas.beginPath(); tracar(lampadas); lampadas.fill();
   }
 }
-const poli = (g, pts, cor, luz) => forma(g, q => { pts.forEach(([x, y], k) => k ? q.lineTo(x, y) : q.moveTo(x, y)); q.closePath(); }, cor, luz);
-const elipse = (g, x, y, rx, ry, cor, luz) => forma(g, q => q.ellipse(x, y, rx, ry, 0, 0, 7), cor, luz);
+const poli = (g, pts, cor, luz) => gravando ? gravando.face(pts, cor, luz) : forma(g, q => { pts.forEach(([x, y], k) => k ? q.lineTo(x, y) : q.moveTo(x, y)); q.closePath(); }, cor, luz);
+const elipse = (g, x, y, rx, ry, cor, luz) => gravando ? gravando.elipse(x, y, rx, ry, cor, luz) : forma(g, q => q.ellipse(x, y, rx, ry, 0, 0, 7), cor, luz);
 const chao = (g, x0, y0, x1, y1, cor, z = 0, luz) => poli(g, [P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)], cor, luz);
-const entreP = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+const entreP = (a, b, f) => { const q = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; if (a.w && b.w) q.w = a.w.map((v, k) => v + (b.w[k] - v) * f); return q; };
 const degrade = (g, a, b, c0, c1) => { const d = g.createLinearGradient(a[0], a[1], b[0], b[1]); d.addColorStop(0, c0); d.addColorStop(1, c1); return d; };
 function traco(g, pts, cor, larg) { if (sombras) return; g.beginPath(); pts.forEach(([a, b]) => { g.moveTo(...a); g.lineTo(...b); }); g.strokeStyle = cor; g.lineWidth = larg; g.stroke(); }
 
@@ -80,8 +85,8 @@ function vidraca(g, pts, f, luz) {
   traco(g, [[pts[0], pts[1]]], 'rgba(240,236,226,.6)', 0.6);
 }
 // Retângulo na parede da esquerda (S, com sol) e na da direita (E, na sombra)
-const S = (g, y, a, b, z0, z1, cor, luz) => parede(g, [P(a, y, z0), P(b, y, z0), P(b, y, z1), P(a, y, z1)], cor, 1, luz);
-const E = (g, x, a, b, z0, z1, cor, luz) => parede(g, [P(x, b, z0), P(x, a, z0), P(x, a, z1), P(x, b, z1)], cor, 0.66, luz);
+const S = (g, y, a, b, z0, z1, cor, luz) => parede(g, [P(a, y, z0), P(b, y, z0), P(b, y, z1), P(a, y, z1)], cor, 1, luz, gravando && gravando.espelho('y', y, a, b, z0, z1, cor, luz));
+const E = (g, x, a, b, z0, z1, cor, luz) => parede(g, [P(x, b, z0), P(x, a, z0), P(x, a, z1), P(x, b, z1)], cor, 0.66, luz, gravando && gravando.espelho('x', x, a, b, z0, z1, cor, luz));
 
 const baixar = z => z < 90 ? z : 90 + (z - 90) * 0.35; // sombra de arranha-céu não cobre o bairro inteiro
 function registrarSombra(pts, z0, z1) { z0 = baixar(z0); z1 = baixar(z1); sombras.push([...pts.map(([a, b]) => [a + SOL[0] * z0, b + SOL[1] * z0]), ...pts.map(([a, b]) => [a + SOL[0] * z1, b + SOL[1] * z1])]); }
@@ -537,18 +542,30 @@ const PINTURA = {
     chao(g, 0.03, 0.03, 0.97, 0.97, '#ddceaa'); bloco(g, 0.08, 0.08, 0.92, 0.46, 0, 25, '#f5cf7a'); janelas(g, 0.08, 0.08, 0.92, 0.46, 2, 24, 5, 2, '#8fc0d4'); S(g, 0.46, 0.44, 0.56, 0, 10, '#2d6f9e');
     telhado(g, 0.05, 0.05, 0.95, 0.5, 25, 35, '#bf5139', '#f5cf7a'); chao(g, 0.12, 0.58, 0.7, 0.92, '#4f9f86'); chao(g, 0.405, 0.58, 0.415, 0.92, '#fff'); const [a, b] = P(0.41, 0.75); elipse(g, a, b, 5, 2.5, '#fff'); elipse(g, a, b, 4.2, 2, '#4f9f86'); bandeira(g, 0.84, 0.74, 32, '#2f9e55');
   },
-  policia(g) {
-    chao(g, 0.03, 0.03, 0.97, 0.97, PISO); bloco(g, 0.12, 0.12, 0.88, 0.7, 0, 30, '#eceff4'); janelas(g, 0.12, 0.12, 0.88, 0.7, 11, 28, 4, 2, '#6f97bf'); S(g, 0.7, 0.12, 0.88, 0, 9.5, '#24479b'); S(g, 0.7, 0.42, 0.58, 0, 8.4, '#cfe4f2', true); bloco(g, 0.09, 0.09, 0.91, 0.73, 30, 33, '#24479b');
-    bloco(g, 0.42, 0.36, 0.52, 0.46, 33, 37, '#e2473c'); bloco(g, 0.52, 0.36, 0.62, 0.46, 33, 37, '#3b82f0'); bloco(g, 0.18, 0.8, 0.46, 0.92, 1, 5, '#f4f5f7'); bloco(g, 0.25, 0.81, 0.39, 0.91, 5, 7.5, '#24479b'); bandeira(g, 0.86, 0.86, 26, '#2f9e55');
+  policia(g) { // delegacia: prédio azul e branco, pátio de viaturas e torre de rádio
+    chao(g, 0.02, 0.02, 0.98, 0.98, '#8f959b'); chao(g, 0.04, 0.72, 0.96, 0.96, '#5b6168'); for (const x of [0.08, 0.3, 0.52, 0.74]) chao(g, x, 0.74, x + 0.012, 0.95, '#ffffff');
+    bloco(g, 0.08, 0.08, 0.92, 0.66, 0, 30, '#f4f7fc', '#cfd8e4'); janelas(g, 0.08, 0.08, 0.92, 0.66, 13, 29, 5, 1, '#7fb3cc', 0.66); bloco(g, 0.06, 0.06, 0.94, 0.68, 9.5, 12, '#1f56c4'); bloco(g, 0.06, 0.06, 0.94, 0.68, 30, 33, '#1f56c4');
+    bloco(g, 0.12, 0.12, 0.5, 0.52, 33, 46, '#f4f7fc', '#1f56c4'); janelas(g, 0.12, 0.12, 0.5, 0.52, 35, 45, 3, 1, '#7fb3cc', 0.7);
+    bloco(g, 0.36, 0.66, 0.64, 0.74, 10, 12, '#1f56c4'); S(g, 0.66, 0.42, 0.58, 0, 9, '#7fb3cc', true); for (const x of [0.38, 0.61]) bloco(g, x, 0.71, x + 0.02, 0.73, 0, 10, '#ffffff');
+    S(g, 0.675, 0.4, 0.6, 14, 27, '#ffd23c', '#ffe27a'); S(g, 0.68, 0.43, 0.57, 16, 25, '#1f56c4', '#4a86ff');
+    bloco(g, 0.56, 0.24, 0.66, 0.34, 33, 38, '#e8322a'); bloco(g, 0.66, 0.24, 0.76, 0.34, 33, 38, '#2f7bff'); cilindro(g, 0.84, 0.16, 33, 66, 1.1, '#c9d0d6'); bloco(g, 0.82, 0.14, 0.86, 0.18, 66, 69, '#e8322a');
+    for (const x of [0.12, 0.34]) { bloco(g, x, 0.77, x + 0.14, 0.93, 1, 4.4, '#ffffff'); bloco(g, x + 0.02, 0.8, x + 0.12, 0.88, 4.4, 7.2, '#1f56c4', '#ffffff'); bloco(g, x + 0.03, 0.83, x + 0.11, 0.85, 7.2, 8.4, '#e8322a'); } bandeira(g, 0.92, 0.9, 30, '#2f9e55');
   },
-  bombeiros(g) {
-    chao(g, 0.03, 0.03, 0.97, 0.97, PISO); bloco(g, 0.1, 0.1, 0.36, 0.36, 0, 54, '#cf4a38'); janelas(g, 0.1, 0.1, 0.36, 0.36, 30, 52, 1, 2, '#f3e6cf'); telhado4(g, 0.07, 0.07, 0.39, 0.39, 54, 62, '#6d3128');
-    bloco(g, 0.1, 0.3, 0.9, 0.74, 0, 24, '#cf4a38'); S(g, 0.74, 0.1, 0.9, 18, 21, '#fff5e2'); for (const x of [0.17, 0.42, 0.66]) { S(g, 0.74, x, x + 0.18, 0, 15, '#fbf5ea'); S(g, 0.74, x + 0.02, x + 0.16, 9, 13, VIDRO, true); } bloco(g, 0.08, 0.28, 0.92, 0.76, 24, 26.5, '#fff5e2');
-    bloco(g, 0.48, 0.81, 0.82, 0.94, 1, 8, '#c22f22'); bloco(g, 0.5, 0.85, 0.74, 0.9, 8, 9.5, '#e9ecea');
+  bombeiros(g) { // quartel: três portões, torre de treino e caminhões na frente
+    chao(g, 0.02, 0.02, 0.98, 0.98, '#8f959b'); chao(g, 0.06, 0.68, 0.94, 0.97, '#5b6168');
+    bloco(g, 0.06, 0.22, 0.94, 0.66, 0, 22, '#e23a2c', '#b9bfc4'); S(g, 0.66, 0.06, 0.94, 17.5, 20.5, '#fff5e2'); for (const x of [0.1, 0.38, 0.66]) { S(g, 0.66, x, x + 0.24, 0, 15.5, '#fff5e2'); S(g, 0.66, x + 0.025, x + 0.215, 0, 14, '#dfe5e8'); for (const z of [3, 6]) S(g, 0.66, x + 0.025, x + 0.215, z, z + 0.7, '#a9b1b6'); S(g, 0.66, x + 0.04, x + 0.2, 9, 12.6, '#7fb3cc', true); }
+    bloco(g, 0.04, 0.2, 0.96, 0.68, 22, 24.5, '#fff5e2'); bloco(g, 0.32, 0.24, 0.9, 0.56, 24.5, 38, '#e23a2c', '#b9bfc4'); janelas(g, 0.32, 0.24, 0.9, 0.56, 26, 37, 4, 1, '#7fb3cc', 0.6);
+    bloco(g, 0.06, 0.04, 0.3, 0.3, 0, 66, '#c9281d'); janelas(g, 0.06, 0.04, 0.3, 0.3, 30, 60, 1, 3, '#7fb3cc', 0.5); bloco(g, 0.04, 0.02, 0.32, 0.32, 60, 62, '#fff5e2'); telhado4(g, 0.03, 0.01, 0.33, 0.33, 66, 76, '#7a1f18');
+    for (const x of [0.14, 0.7]) { bloco(g, x, 0.72, x + 0.16, 0.94, 1.4, 8, '#e8322a'); bloco(g, x + 0.01, 0.88, x + 0.15, 0.95, 1.4, 9.6, '#c9281d'); S(g, 0.952, x + 0.02, x + 0.14, 5.6, 8.8, '#7fb3cc'); bloco(g, x + 0.05, 0.7, x + 0.11, 0.9, 9.8, 11, '#f0f3f5'); bloco(g, x + 0.02, 0.9, x + 0.14, 0.93, 9.6, 11, '#2f7bff'); }
   },
-  hospital(g) {
-    chao(g, 0.03, 0.03, 0.97, 0.97, PISO); bloco(g, 0.08, 0.3, 0.92, 0.9, 0, 26, '#fafafa'); janelas(g, 0.08, 0.3, 0.92, 0.9, 10, 25, 5, 2, '#8cc7d8', 0.7); S(g, 0.9, 0.36, 0.64, 0, 8, '#bfe6ee', true); bloco(g, 0.34, 0.9, 0.66, 0.97, 8.5, 10, '#d8412f');
-    bloco(g, 0.14, 0.12, 0.72, 0.66, 26, 60, '#fafafa'); janelas(g, 0.14, 0.12, 0.72, 0.66, 27, 59, 4, 4, '#8cc7d8', 0.66); cruz(g, 0.43, 0.39, 60.2, 0.17, '#e0453a', '#ff6a5c');
+  hospital(g) { // hospital: pronto-socorro na frente, torre de vidro e heliponto
+    chao(g, 0.02, 0.02, 0.98, 0.98, '#cfd6da'); chao(g, 0.04, 0.78, 0.96, 0.96, '#5b6168'); chao(g, 0.04, 0.72, 0.3, 0.78, '#7dbb5e');
+    bloco(g, 0.06, 0.3, 0.94, 0.72, 0, 22, '#ffffff', '#d5dde2'); janelas(g, 0.06, 0.3, 0.94, 0.72, 10, 21, 6, 1, '#7fb3cc', 0.74); bloco(g, 0.05, 0.29, 0.95, 0.73, 22, 24, '#19a7a0');
+    bloco(g, 0.3, 0.72, 0.7, 0.88, 11, 13.5, '#e8322a'); for (const x of [0.32, 0.65]) bloco(g, x, 0.84, x + 0.025, 0.865, 0, 11, '#ffffff'); S(g, 0.72, 0.36, 0.64, 0, 9.4, '#7fb3cc', true);
+    bloco(g, 0.12, 0.08, 0.72, 0.6, 24, 76, '#ffffff', '#c3ccd2'); janelas(g, 0.12, 0.08, 0.72, 0.6, 26, 74, 5, 5, '#7fb3cc', 0.76); bloco(g, 0.11, 0.07, 0.73, 0.61, 74, 77, '#19a7a0');
+    S(g, 0.61, 0.33, 0.51, 57, 73, '#ffffff', '#ffffff'); S(g, 0.612, 0.395, 0.445, 59, 71, '#e8322a', '#ff4a3a'); S(g, 0.612, 0.35, 0.49, 63, 67, '#e8322a', '#ff4a3a');
+    cilindro(g, 0.42, 0.34, 77, 79, 14, '#4d565d'); chao(g, 0.34, 0.24, 0.37, 0.44, '#ffffff', 79.4, '#ffffff'); chao(g, 0.47, 0.24, 0.5, 0.44, '#ffffff', 79.4, '#ffffff'); chao(g, 0.37, 0.325, 0.47, 0.355, '#ffffff', 79.4, '#ffffff');
+    bloco(g, 0.38, 0.79, 0.54, 0.9, 1.4, 8.4, '#ffffff'); S(g, 0.9, 0.38, 0.54, 3.4, 5, '#e8322a'); bloco(g, 0.54, 0.79, 0.6, 0.9, 1.4, 6.4, '#ffffff'); bloco(g, 0.52, 0.81, 0.55, 0.88, 8.4, 9.8, '#e8322a'); arvore(g, 0.86, 0.18, 0.9, '#4c9a4e'); arvore(g, 0.84, 0.86, 0.6, '#4c9a4e');
   },
   estadio(g) {
     chao(g, 0.02, 0.02, 0.98, 0.98, PISO); const [a, b] = P(0.5, 0.5); cilindro(g, 0.5, 0.5, 0, 20, 30, '#eef0f2');
@@ -558,7 +575,7 @@ const PINTURA = {
   },
 };
 // Altura aproximada, para avisos e para acertar o clique em prédios altos
-const ALTURA = { metro: 42, hidreletrica: 34, reciclagem: 32, posto: 30, biblioteca: 28, prefeitura: 64, universidade: 78, quadra: 32, parque: 18, igreja: 92, mercado: 50, museu: 30, teatro: 50, roda: 74, aeroporto: 56, eolica: 80, carvao: 80, caixa: 62, bombeiros: 60, hospital: 60, estadio: 34, escola: 34, policia: 36, tratamento: 26, solar: 14, praca: 14, ponto: 30 };
+const ALTURA = { metro: 42, hidreletrica: 34, reciclagem: 32, posto: 30, biblioteca: 28, prefeitura: 64, universidade: 78, quadra: 32, parque: 18, igreja: 92, mercado: 50, museu: 30, teatro: 50, roda: 74, aeroporto: 56, eolica: 80, carvao: 80, caixa: 62, bombeiros: 74, hospital: 82, estadio: 34, escola: 34, policia: 66, tratamento: 26, solar: 14, praca: 14, ponto: 30 };
 const alturaDe = p => TIPOS[p.t].zona ? alturaNivel(p.t, p.n) : ALTURA[p.t] || 0;
 
 // ---------- Ruas ----------
@@ -670,13 +687,14 @@ function mudarEstacao(n) { estacao = n; cache.clear(); pesoCache = 0; }
 const variante = (tipo, n, v) => { const z = TIPOS[tipo].zona; return tipo === 'praia' ? v % 6 : !z || !n ? 0 : tipo === 'ind' ? v % 3 : tipo === 'com' ? v % (n < 5 ? 3 : 6) : v % (n < 5 ? 9 : 18); };
 const sombraPredio = (tipo, n, v) => { const w = variante(tipo, n, v); return imagemSombra(tipo + (TIPOS[tipo].zona ? n : 0) + w, g => PINTURA[tipo](g, n, w)); };
 const imagemPredio = (tipo, n, v, noite) => {
+  if (TIPOS[tipo].zona && !n) n = 1; // o modelo aparece assim que o terreno é marcado
   const z = TIPOS[tipo].zona, w = variante(tipo, n, v);
   return imagem(tipo + n + w, z && !n ? g => pintarTerreno(g, tipo) : comSombra(g => { PINTURA[tipo](g, n, w); if (!z && n) enfeitar(g, tipo, n); }), noite, z && n > 7 ? ALTO_SPR : SPR);
 };
 function miniatura(canvas, tipo) {
   const g = canvas.getContext('2d'), n = TIPOS[tipo].zona ? (tipo === 'ind' ? 5 : 1) : 0, v = tipo === 'com' ? 1 : 0;
   const alto = TIPOS[tipo].via || tipo === 'trilho' ? 14 : tipo === 'ind' ? 56 : Math.max(26, TIPOS[tipo].zona ? 30 : ALTURA[tipo]);
-  const e = Math.min(canvas.width / 68, canvas.height / (alto + 22));
+  const e = Math.min(canvas.width / 68, canvas.height / (alto + 28));
   const img = TIPOS[tipo].via ? imagem(tipo + 5, q => pintarRua(q, 5, false, tipo)) : imagemPredio(tipo, n, v);
   g.drawImage(img, canvas.width / 2 - img.d.cx * e, canvas.height - 18 * e - img.d.cy * e, img.d.l * e, img.d.a * e);
   if (tipo === 'roda') { g.save(); g.translate(canvas.width / 2, canvas.height - 18 * e); g.scale(e, e); rodaGigante(g, 0.3, 0); g.restore(); }
