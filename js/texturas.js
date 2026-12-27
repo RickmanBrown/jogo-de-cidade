@@ -8,12 +8,14 @@ const FICHA_PBR = [[30, 0.5, 0.5, 0.04], [15, 1, 0.85, 0.04], [42, 0.7, 0.42, 0.
 const lista4 = l => l.map(q => `vec4(${q.map(v => v.toFixed(3)).join(',')})`).join(',');
 
 const PBR_GLSL = `
-precision highp sampler2DArray; uniform sampler2DArray uMat; uniform vec3 uOlho; uniform float uMolhado, uRico;
+precision highp sampler2DArray; uniform sampler2DArray uMat; uniform vec3 uOlho; uniform float uMolhado, uRico; uniform sampler2D uEspelho; uniform vec3 uEsp;
 const vec4 FICHA[12] = vec4[12](${lista4(FICHA_PBR)});
 vec3 ambiente(vec3 R, float rug) { // o céu que as superfícies refletem; nas paredes, o espelho olha para baixo e vale o céu do outro lado
   float a = abs(R.z); vec3 c = mix(uCeu * vec3(1.12, 1.08, 1.02), uCeu * vec3(.62, .88, 1.28), smoothstep(0., .8, a));
   float nv = texture(uRuido, R.xy * .16 + uTempo * .0015).r; return mix(c + uCeu * .55 * smoothstep(.52, .72, nv), c, smoothstep(.1, .5, rug));
 }
+// Reflexo planar: a cidade de cabeça para baixo, vista no mesmo ponto da tela. torto = ondas; borra = nível de desfoque
+vec4 espelho(vec2 torto, float borra) { return uEsp.z < .5 ? vec4(0.) : textureLod(uEspelho, (gl_FragCoord.xy + torto) * uEsp.xy, borra); }
 // Luz física: o que espalha, o brilho do sol (GGX) e o reflexo do céu. n = com relevo, ng = da peça
 vec3 pbr(vec3 cor, vec3 n, vec3 ng, vec3 W, float rug, float metal, float f0, float ao) {
   float poca = uMolhado * smoothstep(.55, .95, ng.z), chapa = poca * smoothstep(.42, .78, texture(uRuido, W.xy * .0011).r * .75 + texture(uRuido, W.xy * .0031 + .4).r * .25); // poças largas, de beira macia
@@ -28,6 +30,8 @@ vec3 pbr(vec3 cor, vec3 n, vec3 ng, vec3 W, float rug, float metal, float f0, fl
     c += min(D * V * F * nl, vec3(2.5)) * uSolCor * s;
     vec4 q = rug * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float g = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; vec2 ab = vec2(-1.04, 1.04) * g + q.zw;
     c += ambiente(reflect(-uOlho, n), rug) * (F0 * ab.x + ab.y) * ao + vec3(1., .68, .32) * lamp * chapa * .16;
+    if (poca > .01 && ng.z > .95 && W.z < 3.) { vec4 e = espelho(n.xy * 14., mix(3., .6, chapa)); float k = poca * mix(.14, .7, chapa) * (1. - .85 * smoothstep(.02, .09, cor.g - cor.r)); // a grama bebe a água, não espelha
+      c = c * (1. - k * e.a) + e.rgb * k; }
   }
   return mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.1);
 }

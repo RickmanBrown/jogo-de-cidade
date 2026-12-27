@@ -32,6 +32,12 @@ void main() {
   vec3 n = normalize(vN); vec3 c = material(vCor * mix(.74, 1., smoothstep(-2., 16., vW.z)), n, vW, vMat);
   c = mix(c, vLuz.rgb * 1.12, vLuz.a * smoothstep(.15, .7, uNoite)); c = mix(c, vec3(.94, .95, .96), vClaro); cor = vec4(mix(c, uTinta, uAlfa < 1. ? .3 : 0.), uAlfa);
 }`;
+const FS_REFLEXO = `#version 300 es
+precision highp float; in vec3 vW, vN, vCor; in vec4 vLuz; uniform vec3 uSol, uSolCor, uCeu, uSolo; uniform float uNoite; out vec4 cor;
+void main() { // versão simples da cena, só para o espelho d'água
+  if (vW.z < .4) discard; vec3 n = normalize(vN), c = vCor * mix(.74, 1., smoothstep(-2., 16., vW.z)) * (mix(uSolo, uCeu, n.z * .5 + .5) + uSolCor * max(dot(n, uSol), 0.)) * 1.08;
+  cor = vec4(mix(c, vLuz.rgb * 1.2, vLuz.a * smoothstep(.15, .7, uNoite)), 1.);
+}`;
 const VS_SOMBRA = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=4) in vec4 aI; layout(location=5) in vec4 aJ; uniform mat4 uVP;
 void main() { float c = cos(aI.w), s = sin(aI.w); vec3 p = vec3(aPos.xy * aJ.x, aPos.z * aJ.x * aJ.y); p.xy = vec2(p.x * c - p.y * s, p.x * s + p.y * c); gl_Position = uVP * vec4((p + aI.xyz) * vec3(${MX}, ${MX}, ${MZ}), 1.); }`;
@@ -54,7 +60,7 @@ const VS_CHAO = `#version 300 es
 layout(location=0) in vec2 aQ; uniform mat4 uVP; out vec3 vW; void main() { vW = vec3((aQ * 400. - 160.) * ${MX}, -.6); gl_Position = uVP * vec4(vW, 1.); }`;
 const FS_CHAO = `#version 300 es
 ${LUZ_GLSL}
-in vec3 vW; uniform sampler2D uMapa; uniform vec3 uGrama[3]; uniform float uNeve, uFlores, uSujeira; uniform vec3 uNevoa; out vec4 cor;
+in vec3 vW; uniform sampler2D uMapa; uniform vec3 uGrama[3]; uniform float uNeve, uFlores, uSujeira, uOnda, uChuva; uniform vec3 uNevoa; out vec4 cor;
 float r(vec2 p) { return texture(uRuido, p).r; }
 void main() {
   vec2 T = vW.xy / ${MX}; float n1 = r(T * .0013), n2 = r(T * .006 + .3), n3 = r(T * .035), n4 = r(T * .23);
@@ -75,6 +81,7 @@ void main() {
     float d = smoothstep(.5, .96, m); vec3 a = mix(raso, medio, smoothstep(0., .8, d)); a = mix(a, fim, smoothstep(1.2, 6., fundo + n2 * 1.5 - .75) * mix(.6, 1., mar)); a *= 1. + onda * .2 + (o3 - .5) * .1; a = mix(a, mix(vec3(.42, .33, .16), vec3(.36, .37, .15), smoothstep(.4, .6, n2)) * (.95 + onda * .3), min(1., uSujeira * 1.15) * mix(.92, .92 * smoothstep(7., .5, fundo), mar)); // esgoto: marrom no rio e perto da praia
     a = mix(a, vec3(.75, .87, .92), uNeve * .28);
     a = mix(molhada, a, smoothstep(.5, .57, m) * .9 + .1); c = a; luz = uRico > .5 ? pbr(c, normalize(nn + vec3((o3 - .5) * .12, (o1 - .5) * .12, 0.)), vec3(0., 0., 1.), vW, .14, 0., .05, 1.) : iluminar(c, nn, vW);
+    { vec2 o = vec2(onda * 7. + (o3 - .5) * 9., (o3 - .5) * 12. + (o2 - o1) * 5.); vec4 e = espelho(o * uOnda, .8 + uChuva * 1.2); float k = mix(.6, .52, mar) * smoothstep(.5, .56, m) * (1. - uSujeira * .5); luz = luz * (1. - k * e.a) + e.rgb * k; }
     float vai = sin(t * .9 + n2 * 14. + n1 * 9.) * .5 + .5; float beira = 1. - smoothstep(.0, .05, abs(m - .53 - vai * .05 - (o3 - .5) * .03)); // espuma que vai e volta na areia
     float crista = sin(fundo * 4.6 + t * .8 + n2 * 9. + onda * 4.); float linhas = smoothstep(.9, .99, crista) * smoothstep(2.6, .4, fundo) * smoothstep(.4, .62, o1) * mar;
     float luzDia = mix(1., .32, uNoite); luz = mix(luz, vec3(.98, 1., 1.) * luzDia, clamp(beira * (.35 + .5 * mar) + linhas * .7, 0., .92));
@@ -93,11 +100,11 @@ function iniciar3D() {
     const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const q = gl.createShader(t); gl.shaderSource(q, s); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(q)); gl.attachShader(p, q); }
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
     const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let k = 0; k < n; k++) { const i = gl.getActiveUniform(p, k); u[i.name.replace('[0]', '')] = gl.getUniformLocation(p, i.name); }
-    gl.useProgram(p); for (const [k, v] of [['uSombra', 0], ['uLamp', 1], ['uRuido', 2], ['uMapa', 3], ['uPisos', 4], ['uMat', 5]]) if (u[k]) gl.uniform1i(u[k], v); return { p, u };
+    gl.useProgram(p); for (const [k, v] of [['uSombra', 0], ['uLamp', 1], ['uRuido', 2], ['uMapa', 3], ['uPisos', 4], ['uMat', 5], ['uEspelho', 6]]) if (u[k]) gl.uniform1i(u[k], v); return { p, u };
   };
   const textura = (unid, alvo, ...filtros) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unid); gl.bindTexture(alvo, t); filtros.forEach((v, k) => gl.texParameteri(alvo, [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER, gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T][k], v)); return t; };
   try {
-    Object.assign(V3, { gl, tela, malhas: new Map(), pisos: new Map(), naPlaca: 0, pMalha: programa(VS_MALHA, FS_MALHA), pSombra: programa(VS_SOMBRA, FS_SOMBRA), pPiso: programa(VS_PISO, FS_PISO), pChao: programa(VS_CHAO, FS_CHAO), pVerde: programa(VS_NATUREZA, FS_MALHA), pVerdeSombra: programa(VS_NATUREZA, FS_SOMBRA), verde: null, estacao: -1, mapaDe: '', lampDe: '', sombraEm: -1, solDe: '' });
+    Object.assign(V3, { gl, tela, malhas: new Map(), pisos: new Map(), naPlaca: 0, pMalha: programa(VS_MALHA, FS_MALHA), pSombra: programa(VS_SOMBRA, FS_SOMBRA), pPiso: programa(VS_PISO, FS_PISO), pChao: programa(VS_CHAO, FS_CHAO), pVerde: programa(VS_NATUREZA, FS_MALHA), pVerdeSombra: programa(VS_NATUREZA, FS_SOMBRA), pReflexo: programa(VS_MALHA, FS_REFLEXO), pVerdeReflexo: programa(VS_NATUREZA, FS_REFLEXO), espL: 0, espA: 0, espDe: '', fboEsp: null, verde: null, estacao: -1, mapaDe: '', lampDe: '', sombraEm: -1, solDe: '' });
   } catch (e) { console.warn('3D indisponível:', e.message); return false; }
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   // sombra do sol
@@ -111,6 +118,7 @@ function iniciar3D() {
   V3.tPisos = textura(4, gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE, gl.CLAMP_TO_EDGE); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 8, gl.RGBA8, 128, 128, 200);
   const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D_ARRAY, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
   { const n = toque ? 128 : 256; textura(5, gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT, gl.REPEAT); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, n, n, MATERIAIS.length, 0, gl.RGBA, gl.UNSIGNED_BYTE, V3.materiais ||= gerarTexturas(n)); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); if (an) gl.texParameterf(gl.TEXTURE_2D_ARRAY, an.TEXTURE_MAX_ANISOTROPY_EXT, toque ? 2 : 4); }
+  V3.tEsp = textura(6, gl.TEXTURE_2D, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE, gl.CLAMP_TO_EDGE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   V3.bInst = gl.createBuffer(); V3.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, V3.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
   V3.vQuad = gl.createVertexArray(); gl.bindVertexArray(V3.vQuad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); for (const k of [4, 5]) { gl.enableVertexAttribArray(k); gl.vertexAttribDivisor(k, 1); } gl.bindVertexArray(null);
   V3.vChao = gl.createVertexArray(); gl.bindVertexArray(V3.vChao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
@@ -173,6 +181,17 @@ function lugarNaVia(k, lado) {
   const [x, y] = f(k.t), [a, b] = f(Math.max(0, k.t - 0.04)), [c, d] = f(Math.min(1, k.t + 0.04)), i = k.i % TAM; return [i + x, (k.i - i) / TAM + y, Math.hypot(c - a, d - b) > 1e-4 ? Math.atan2(d - b, c - a) : Math.atan2(LADOS[k.sai][1], LADOS[k.sai][0])];
 }
 
+// ---------- Reflexo planar ----------
+// Mar, rios, lagos e poças ficam todos no mesmo plano: uma só imagem espelhada serve para todos
+function prepararEspelho(l, a) {
+  const gl = V3.gl; l = Math.max(2, Math.round(l)); a = Math.max(2, Math.round(a)); if (V3.fboEsp && V3.espL === l && V3.espA === a) return; V3.espL = l; V3.espA = a; V3.espDe = '';
+  gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, V3.tEsp); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, l, a, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  if (!V3.fboEsp) { V3.fboEsp = gl.createFramebuffer(); V3.zEsp = gl.createRenderbuffer(); }
+  gl.bindRenderbuffer(gl.RENDERBUFFER, V3.zEsp); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, l, a);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, V3.fboEsp); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, V3.tEsp, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, V3.zEsp); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+const espelharMatriz = m => { const r = m.slice(); for (let k = 0; k < 4; k++) { r[8 + k] = -m[8 + k]; r[12 + k] -= m[8 + k] * 1.2; } return r; }; // vira a altura no nível da água
+
 // ---------- Sol ----------
 const mistura3 = (a, b, f) => a.map((v, k) => v + (b[k] - v) * f);
 function luzDoDia(h, c, camada) {
@@ -205,7 +224,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   if (chaoMudou || tempo - conferido3D > 0.5 || tempo < conferido3D) { conferido3D = tempo; vias = []; for (let i = 0; i < c.cel.length; i++) if (ehVia(c.cel[i])) vias.push(i); mapearLuz(c, a); mapearAgua(c); chaoMudou = false; }
   const { n, dir, sol, ceu, solo } = luzDoDia(extra.hora, c, camada), t = calmo ? 40 : tempo;
   // quadros à vista, com folga para torres e sombras que entram na tela
-  const vx0 = camera.x - L / 2 / z - 90, vx1 = camera.x + L / 2 / z + 90, vy0 = camera.y - A / 2 / z - 70, vy1 = camera.y + A / 2 / z + 230, q4 = [[vx0, vy0], [vx1, vy0], [vx0, vy1], [vx1, vy1]].map(([x, y]) => noChao(x, y)), X0 = Math.max(0, Math.floor(Math.min(...q4.map(p => p[0])))), X1 = Math.min(T - 1, Math.ceil(Math.max(...q4.map(p => p[0])))), Y0 = Math.max(0, Math.floor(Math.min(...q4.map(p => p[1])))), Y1 = Math.min(T - 1, Math.ceil(Math.max(...q4.map(p => p[1]))));
+  const vx0 = camera.x - L / 2 / z - 90, vx1 = camera.x + L / 2 / z + 90, vy0 = camera.y - A / 2 / z - (V3.refletia ? 190 : 70), vy1 = camera.y + A / 2 / z + 230, q4 = [[vx0, vy0], [vx1, vy0], [vx0, vy1], [vx1, vy1]].map(([x, y]) => noChao(x, y)), X0 = Math.max(0, Math.floor(Math.min(...q4.map(p => p[0])))), X1 = Math.min(T - 1, Math.ceil(Math.max(...q4.map(p => p[0])))), Y0 = Math.max(0, Math.floor(Math.min(...q4.map(p => p[1])))), Y1 = Math.min(T - 1, Math.ceil(Math.max(...q4.map(p => p[1]))));
   const vistos = [], pisos = [], vidros = []; for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const [px, py] = projetar(x + 0.5, y + 0.5); if (px > vx0 && px < vx1 && py > vy0 && py < vy1) vistos.push([idx(x, y), px, py, x, y]); }
   { const xs = q4.map(p => p[0]), ys = q4.map(p => p[1]); semearNatureza(c, vistos, Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), vx0, vx1, vy0, vy1); }
   const cinza = camada ? 0.55 : 0, baixo = camada ? 0.16 : 1, noFrente = [];
@@ -276,9 +295,20 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   // Chão molhado: encharca em meio minuto de chuva e seca devagar
   { const q = !camada && c.chuva > c.dia && estacao !== 3 ? 1 : 0, dt = limitar(tempo - (V3.molhouEm ?? tempo), 0, 0.2); V3.molhouEm = tempo; V3.molhado = primeira ? q : limitar((V3.molhado || 0) + (q ? dt / 25 : -dt / 45), 0, 1); }
   const olho = [(cosG + senG) * 0.612, (cosG - senG) * 0.612, 0.5], rico = camada || (toque && qualidade <= 1) ? 0 : 1; // para onde fica quem olha
-  const vp = matrizDaCamera(L, A), nevoa = mistura3(NEVOA_3D[estacao], [0.09, 0.12, 0.24], n * 0.92); gl.viewport(0, 0, V3.tela.width, V3.tela.height); gl.clearColor(...nevoa, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  const usar = ({ p, u }) => { gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniformMatrix4fv(u.uParaSol, false, V3.paraSol); gl.uniform3fv(u.uSol, dir); gl.uniform3fv(u.uSolCor, sol); gl.uniform3fv(u.uCeu, ceu); gl.uniform3fv(u.uSolo, solo); gl.uniform1f(u.uNoite, n); gl.uniform1f(u.uTempo, t % 3000); gl.uniform1f(u.uNublado, camada || calmo ? 0 : 0.3); gl.uniform1f(u.uTexel, 1 / V3.lado); gl.uniform3fv(u.uOlho, olho); gl.uniform1f(u.uMolhado, V3.molhado * 0.9); gl.uniform1f(u.uRico, rico); return u; };
-  let u = usar(V3.pChao); gl.uniform3fv(u.uGrama, CORES_GRAMA[estacao].flat()); gl.uniform1f(u.uNeve, estacao === 3 ? 1 : 0); gl.uniform1f(u.uFlores, estacao === 0 ? 1 : 0); gl.uniform1f(u.uSujeira, c.sujeira || 0); gl.uniform3fv(u.uNevoa, nevoa); gl.bindVertexArray(V3.vChao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  const vp = matrizDaCamera(L, A), nevoa = mistura3(NEVOA_3D[estacao], [0.09, 0.12, 0.24], n * 0.92);
+  const refletir = V3.refletia = !!rico && (V3.molhado > 0.02 || vistos.some(v => ehAgua(c.terreno[v[0]]))); // só quando há onde refletir
+  gl.viewport(0, 0, V3.tela.width, V3.tela.height); gl.clearColor(...nevoa, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const usar = ({ p, u }) => { gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniformMatrix4fv(u.uParaSol, false, V3.paraSol); gl.uniform3fv(u.uSol, dir); gl.uniform3fv(u.uSolCor, sol); gl.uniform3fv(u.uCeu, ceu); gl.uniform3fv(u.uSolo, solo); gl.uniform1f(u.uNoite, n); gl.uniform1f(u.uTempo, t % 3000); gl.uniform1f(u.uNublado, camada || calmo ? 0 : 0.3); gl.uniform1f(u.uTexel, 1 / V3.lado); gl.uniform3fv(u.uOlho, olho); gl.uniform1f(u.uMolhado, V3.molhado * 0.9); gl.uniform1f(u.uRico, rico); if (u.uEsp) gl.uniform3f(u.uEsp, 1 / V3.tela.width, 1 / V3.tela.height, refletir ? 1 : 0); return u; };
+  if (refletir) {
+    const e = toque ? 0.4 : qualidade > 1 ? 0.5 : 0.35; prepararEspelho(V3.tela.width * e, V3.tela.height * e); const vista = vp.join();
+    if (vista !== V3.espDe || V3.quadro % 2 === 0) { // vista parada: basta refazer um quadro sim, um não
+      V3.espDe = vista; const ev = espelharMatriz(vp); gl.bindFramebuffer(gl.FRAMEBUFFER, V3.fboEsp); gl.viewport(0, 0, V3.espL, V3.espA); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      let q = usar(V3.pReflexo); gl.uniformMatrix4fv(q.uVP, false, ev); pecas(z < 0.8); q = usar(V3.pVerdeReflexo); gl.uniformMatrix4fv(q.uVP, false, ev); desenharNatureza(q, c, t, z, camada, true);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE6); gl.generateMipmap(gl.TEXTURE_2D);
+    }
+    gl.viewport(0, 0, V3.tela.width, V3.tela.height);
+  }
+  let u = usar(V3.pChao); gl.uniform3fv(u.uGrama, CORES_GRAMA[estacao].flat()); gl.uniform1f(u.uNeve, estacao === 3 ? 1 : 0); gl.uniform1f(u.uFlores, estacao === 0 ? 1 : 0); gl.uniform1f(u.uSujeira, c.sujeira || 0); gl.uniform3fv(u.uNevoa, nevoa); gl.uniform1f(u.uOnda, limitar(z * dpr, 0.3, 2) * (emTempestade(c) ? 1.7 : 1)); gl.uniform1f(u.uChuva, c.chuva > c.dia && estacao !== 3 ? 1 : 0); gl.bindVertexArray(V3.vChao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   usar(V3.pPiso); gl.bindVertexArray(V3.vQuad); if (pisos.length) { ligar(oPisos); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pisos.length / 8); }
   u = usar(V3.pMalha); gl.uniform1f(u.uAlfa, 1); gl.uniform3f(u.uTinta, 1, 1, 1); pecas(false);
   u = usar(V3.pVerde); gl.uniform1f(u.uAlfa, 1); gl.uniform3f(u.uTinta, 1, 1, 1); desenharNatureza(u, c, t, z, camada, false);
