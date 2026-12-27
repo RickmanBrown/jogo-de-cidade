@@ -68,8 +68,12 @@ precision highp float; in vec2 vUV; uniform sampler2D uDe; uniform vec2 uPasso; 
 vec3 l(float x, float y) { return textureLod(uDe, vUV + vec2(x, y) * uPasso, 0.).rgb; }
 void main() { cor = vec4((l(-1., -1.) + l(1., -1.) + l(-1., 1.) + l(1., 1.) + (l(0., -1.) + l(0., 1.) + l(-1., 0.) + l(1., 0.)) * 2. + l(0., 0.) * 4.) / 16. * uPeso, 1.); }`;
 const FS_JUNTA = `#version 300 es
-precision highp float; in vec2 vUV; uniform sampler2D uDe, uCena; uniform float uPeso; out vec4 cor;
-void main() { vec3 c = textureLod(uCena, vUV, 0.).rgb, b = textureLod(uDe, vUV, 0.).rgb * uPeso; b = 1. - exp(-b); b += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) - .5) / 255.; cor = vec4(1. - (1. - c) * (1. - max(b, 0.)), 1.); }`;
+precision highp float; in vec2 vUV; uniform sampler2D uDe, uCena, uVol; uniform float uPeso, uAr; uniform vec2 uPasso; out vec4 cor;
+vec3 v(float x, float y) { return textureLod(uVol, vUV + vec2(x, y) * uPasso, 0.).rgb; }
+void main() {
+  vec3 c = textureLod(uCena, vUV, 0.).rgb, b = uPeso > 0. ? textureLod(uDe, vUV, 0.).rgb * uPeso : vec3(0.); b = 1. - exp(-b);
+  if (uAr > .5) { vec3 a = (v(-1., -1.) + v(1., -1.) + v(-1., 1.) + v(1., 1.) + (v(0., -1.) + v(0., 1.) + v(-1., 0.) + v(1., 0.)) * 2. + v(0., 0.) * 4.) / 16.; b = 1. - (1. - b) * (1. - a / (1. + a * 1.15)); }
+  b += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) - .5) / 255.; cor = vec4(1. - (1. - c) * (1. - max(b, 0.)), 1.); }`;
 const VS_CHAO = `#version 300 es
 layout(location=0) in vec2 aQ; uniform mat4 uVP; out vec3 vW; void main() { vW = vec3((aQ * 400. - 160.) * ${MX}, -.6); gl_Position = uVP * vec4(vW, 1.); }`;
 const FS_CHAO = `#version 300 es
@@ -114,11 +118,11 @@ function iniciar3D() {
     const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const q = gl.createShader(t); gl.shaderSource(q, s); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(q)); gl.attachShader(p, q); }
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
     const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let k = 0; k < n; k++) { const i = gl.getActiveUniform(p, k); u[i.name.replace('[0]', '')] = gl.getUniformLocation(p, i.name); }
-    gl.useProgram(p); for (const [k, v] of [['uSombra', 0], ['uLamp', 1], ['uRuido', 2], ['uMapa', 3], ['uPisos', 4], ['uMat', 5], ['uEspelho', 6], ['uCena', 7], ['uDe', 8]]) if (u[k]) gl.uniform1i(u[k], v); return { p, u };
+    gl.useProgram(p); for (const [k, v] of [['uSombra', 0], ['uLamp', 1], ['uRuido', 2], ['uMapa', 3], ['uPisos', 4], ['uMat', 5], ['uEspelho', 6], ['uCena', 7], ['uDe', 8], ['uVol', 9], ['uFundo', 10]]) if (u[k]) gl.uniform1i(u[k], v); return { p, u };
   };
   const textura = (unid, alvo, ...filtros) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unid); gl.bindTexture(alvo, t); filtros.forEach((v, k) => gl.texParameteri(alvo, [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER, gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T][k], v)); return t; };
   try {
-    Object.assign(V3, { gl, tela, malhas: new Map(), pisos: new Map(), naPlaca: 0, pMalha: programa(VS_MALHA, FS_MALHA), pSombra: programa(VS_SOMBRA, FS_SOMBRA), pPiso: programa(VS_PISO, FS_PISO), pChao: programa(VS_CHAO, FS_CHAO), pVerde: programa(VS_NATUREZA, FS_MALHA), pVerdeSombra: programa(VS_NATUREZA, FS_SOMBRA), pReflexo: programa(VS_MALHA, FS_REFLEXO), pVerdeReflexo: programa(VS_NATUREZA, FS_REFLEXO), pReduz: programa(VS_TELA, FS_REDUZ), pAbre: programa(VS_TELA, FS_ABRE), pJunta: programa(VS_TELA, FS_JUNTA), brilho: null, espL: 0, espA: 0, espDe: '', fboEsp: null, verde: null, estacao: -1, mapaDe: '', lampDe: '', sombraEm: -1, solDe: '' });
+    Object.assign(V3, { gl, tela, malhas: new Map(), pisos: new Map(), naPlaca: 0, pMalha: programa(VS_MALHA, FS_MALHA), pSombra: programa(VS_SOMBRA, FS_SOMBRA), pPiso: programa(VS_PISO, FS_PISO), pChao: programa(VS_CHAO, FS_CHAO), pVerde: programa(VS_NATUREZA, FS_MALHA), pVerdeSombra: programa(VS_NATUREZA, FS_SOMBRA), pReflexo: programa(VS_MALHA, FS_REFLEXO), pVerdeReflexo: programa(VS_NATUREZA, FS_REFLEXO), pReduz: programa(VS_TELA, FS_REDUZ), pAbre: programa(VS_TELA, FS_ABRE), pJunta: programa(VS_TELA, FS_JUNTA), pVolume: programa(VS_TELA, FS_VOLUME), pFeixe: programa(VS_FEIXE, FS_FEIXE), brilho: null, espL: 0, espA: 0, espDe: '', fboEsp: null, verde: null, estacao: -1, mapaDe: '', lampDe: '', sombraEm: -1, solDe: '' });
   } catch (e) { console.warn('3D indisponível:', e.message); return false; }
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   // sombra do sol
@@ -136,6 +140,7 @@ function iniciar3D() {
   V3.bInst = gl.createBuffer(); V3.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, V3.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
   V3.vQuad = gl.createVertexArray(); gl.bindVertexArray(V3.vQuad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); for (const k of [4, 5]) { gl.enableVertexAttribArray(k); gl.vertexAttribDivisor(k, 1); } gl.bindVertexArray(null);
   V3.vChao = gl.createVertexArray(); gl.bindVertexArray(V3.vChao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+  prepararFeixes();
   // O celular pode tomar a placa de vídeo de volta: aí a cena é refeita do zero
   tela.addEventListener('webglcontextlost', e => { e.preventDefault(); V3.ok = false; }); tela.addEventListener('webglcontextrestored', () => { tela.remove(); V3.ok = iniciar3D(); });
   document.getElementById('mapa').before(tela); return V3.ok = true;
@@ -199,21 +204,24 @@ function lugarNaVia(k, lado) {
 // A cena vai para uma imagem à parte; a luz própria é reduzida em degraus, borrada e somada de volta
 function prepararBrilho(L, A) {
   const gl = V3.gl; let b = V3.brilho; if (b && b.L === L && b.A === A) return b;
-  if (!b) { b = V3.brilho = { fbo: gl.createFramebuffer(), cor: gl.createRenderbuffer(), z: gl.createRenderbuffer(), copia: gl.createFramebuffer(), cena: gl.createTexture(), niveis: [], am: Math.min(4, gl.getParameter(gl.MAX_SAMPLES)) }; }
+  if (!b) { b = V3.brilho = { fbo: gl.createFramebuffer(), cor: gl.createRenderbuffer(), z: gl.createRenderbuffer(), copia: gl.createFramebuffer(), cena: gl.createTexture(), fundo: gl.createTexture(), vol: { t: gl.createTexture(), f: gl.createFramebuffer() }, niveis: [], am: Math.min(toque ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES)) }; }
   b.L = L; b.A = A; const imagem = (unid, t, l, a) => { gl.activeTexture(gl.TEXTURE0 + unid); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, l, a, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); };
   gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo); for (const [r, f, onde] of [[b.cor, gl.RGBA8, gl.COLOR_ATTACHMENT0], [b.z, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) { gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, b.am, f, L, A); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, onde, gl.RENDERBUFFER, r); }
   imagem(7, b.cena, L, A); gl.bindFramebuffer(gl.FRAMEBUFFER, b.copia); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, b.cena, 0);
+  gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, b.fundo); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, L, A, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, b.fundo, 0);
+  { const v = b.vol, e = toque ? 6 : 3; v.l = Math.ceil(L / e); v.a = Math.ceil(A / e); imagem(9, v.t, v.l, v.a); gl.bindFramebuffer(gl.FRAMEBUFFER, v.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, v.t, 0); }
   for (const n of b.niveis) { gl.deleteTexture(n.t); gl.deleteFramebuffer(n.f); } b.niveis = [];
   for (let k = 0, l = L >> 1, a = A >> 1; k < 6 && l > 8 && a > 8; k++, l >>= 1, a >>= 1) { const n = { t: gl.createTexture(), f: gl.createFramebuffer(), l, a }; imagem(8, n.t, l, a); gl.bindFramebuffer(gl.FRAMEBUFFER, n.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, n.t, 0); b.niveis.push(n); }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); return b;
 }
-function somarBrilho(forca, abertura) {
-  const gl = V3.gl, b = V3.brilho, N = b.niveis; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, b.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.copia); gl.blitFramebuffer(0, 0, b.L, b.A, 0, 0, b.L, b.A, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+function somarBrilho(forca, abertura, ar) { // ar: prepara a conta da luz no ar, ou nada
+  const gl = V3.gl, b = V3.brilho, N = b.niveis; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, b.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.copia); gl.blitFramebuffer(0, 0, b.L, b.A, 0, 0, b.L, b.A, gl.COLOR_BUFFER_BIT | (ar ? gl.DEPTH_BUFFER_BIT : 0), gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
   gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindVertexArray(V3.vChao); gl.activeTexture(gl.TEXTURE8);
   const passar = (pr, de, l, a, para, f) => { gl.useProgram(pr.p); gl.bindTexture(gl.TEXTURE_2D, de); gl.uniform2f(pr.u.uPasso, 1 / l, 1 / a); f(pr.u); gl.bindFramebuffer(gl.FRAMEBUFFER, para.f); gl.viewport(0, 0, para.l, para.a); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
-  N.forEach((n, k) => { const de = k ? N[k - 1] : { t: b.cena, l: b.L, a: b.A }; passar(V3.pReduz, de.t, de.l, de.a, n, u => gl.uniform1f(u.uPrimeiro, k ? 0 : 1)); });
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); for (let k = N.length - 1; k > 0; k--) passar(V3.pAbre, N[k].t, N[k].l, N[k].a, N[k - 1], u => gl.uniform1f(u.uPeso, abertura));
-  gl.disable(gl.BLEND); passar(V3.pJunta, N[0].t, 1, 1, { f: null, l: b.L, a: b.A }, u => gl.uniform1f(u.uPeso, forca)); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindVertexArray(null);
+  if (ar) { ar(); gl.bindFramebuffer(gl.FRAMEBUFFER, b.vol.f); gl.viewport(0, 0, b.vol.l, b.vol.a); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.activeTexture(gl.TEXTURE8); }
+  if (forca) N.forEach((n, k) => { const de = k ? N[k - 1] : { t: b.cena, l: b.L, a: b.A }; passar(V3.pReduz, de.t, de.l, de.a, n, u => gl.uniform1f(u.uPrimeiro, k ? 0 : 1)); });
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); if (forca) for (let k = N.length - 1; k > 0; k--) passar(V3.pAbre, N[k].t, N[k].l, N[k].a, N[k - 1], u => gl.uniform1f(u.uPeso, abertura));
+  gl.disable(gl.BLEND); passar(V3.pJunta, N[0].t, b.vol.l, b.vol.a, { f: null, l: b.L, a: b.A }, u => { gl.uniform1f(u.uPeso, forca); gl.uniform1f(u.uAr, ar ? 1 : 0); }); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindVertexArray(null);
 }
 
 // ---------- Reflexo planar ----------
@@ -266,6 +274,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   const pisoDe = (p, i) => { const mk = ehVia(p) ? mascaraVia(c, i) : 0, tr = ehTrilho(p), mt = tr ? mascaraTrilho(c, i) : 0, rua = ehVia(p); return piso((rua ? p.t + mk : '') + (tr ? 't' + mt : ''), w => { if (rua) pintarRua(w, mk, false, p.t); if (tr) pintarTrilho(w, mt, false, rua); }); };
   const corLosango = (x, y, cor, alfa, h = 0.9) => { const [r, s, u] = canais(cor); vidros.push(x, y, h, -1, r / 255, s / 255, u / 255, alfa); };
 
+  const feixes = [], comFeixe = !camada && n > 0.12 && z > 0.35 && !(toque && qualidade <= 1), deFrente = (k, forte) => { if (!comFeixe || !c.cel[k.i]) return; const [x, y, an] = lugarNaVia(k, k.lado); feixes.push(x + Math.cos(an) * 0.13, y + Math.sin(an) * 0.13, 4, an, -0.05, 52, 11, forte); };
   for (const [i, px, py, x, y] of vistos) {
     const p = c.cel[i], cx = x + 0.5, cy = y + 0.5, agua = ehAgua(c.terreno[i]);
     if (camada) { const v = camada.f(c, a, i); if ((!agua || p) && v !== null) corLosango(x, y, corCamada(camada.cores, v), 0.82); }
@@ -274,6 +283,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
       pisos.push(x, y, 0, pisoDe(p, i), 1, 1, 1, 1); const mk = ehVia(p) ? mascaraVia(c, i) : mascaraTrilho(c, i);
       if (agua) por3D(malha('ponte' + mk, (w, G) => ponte3D(G, mk)), cx, cy); if (camada) continue;
       const po = posteAqui(c, i, x, y); if (po && z > 0.3) enfeitarCena(c, i, p, cx, cy, po); if (po) por3D(malha('poste' + po, (w, G) => poste3D(G, po === 1)), cx, cy, 0, 0, 1, 1, a.escuro[i]);
+      if (po && comFeixe && !a.escuro[i]) feixes.push(x + (po === 1 ? 0.5 : 0.21), y + (po === 1 ? 0.21 : 0.5), 25.4, 0, -1.5707, 29, 17, 0.85);
       if (p.t === 'avenida' && (x + y) % 2 && [5, 1, 4, 10, 2, 8].includes(mk)) por3D(malha('canteiro3', w => arvore(w, 0.5, 0.5, 0.6, '#4f9f50')), cx, cy);
       if (p.t === 'expressa' && [5, 1, 4, 10, 2, 8].includes(mk)) por3D(malha('mureta', (w, G) => G.caixa(0, 0.485, 1, 0.515, 0, 3.4, '#e0ddd2')), cx, cy, 0, [5, 1, 4].includes(mk) ? 0 : 1.5708);
       if (p.tr) { const e = !!(mascaraTrilho(c, i) & 5), f = trancados.has(i); por3D(malha('cancela' + e + f, w => pintarCancela(w, e, f)), cx, cy); }
@@ -286,6 +296,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
     if (p.lx > 1 && p.n) { const s = p.lx > 3.5 ? 3 : p.lx > 2 ? 2 : 1; por3D(malha('sacos' + s, (w, G) => sacos3D(G, s)), cx, cy); } if (!TIPOS[p.t].zona) enfeitarCena(c, i, p, cx, cy, 0, z < 0.3);
     if (TIPOS[p.t].zona && !p.n) por3D(malha('aVenda' + p.t, (w, G) => placaVenda3D(G, COR_ZONA[p.t])), cx, cy);
     if (p.t === 'eolica' || p.t === 'eolicaMar') { const k = Math.floor(((t * 1.6 + i) % 2.0944) / 2.0944 * 16); por3D(malha('helice' + k, (w, G) => helice3D(G, k / 16 * 2.0944)), cx, cy); }
+    if (p.t === 'farol' && !a.escuro[i] && n > 0.3 && !(toque && qualidade <= 1)) for (const s of [0, Math.PI]) feixes.push(x + 0.56, y + 0.5, 73, (calmo ? 0.6 : tempo * 0.7) + s, -0.07, 430, 46, 0.42);
     if (p.t === 'roda') { const k = a.energia[i] ? Math.floor(((t * 0.12) % 0.628) / 0.628 * 12) : 0; por3D(malha('rodaG' + k, w => rodaGigante(w, k / 12 * 0.628, 1)), cx, cy); }
     noFrente.push([i, px, py, p]);
   }
@@ -294,8 +305,8 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   if (!camada) {
     const naRua = (k, m, lado, d = 0) => { if (!c.cel[k.i] || !m) return; const [x, y, an] = lugarNaVia(k, lado); por3D(m, x, y, 0.4, an + d); }, visto = new Set(vistos.map(q => q[0]));
     if (z > 0.28) {
-      for (const k of carros) if (visto.has(k.i)) { if (k.onibus && enfeiteDe(c) === 'carnaval') { const l = calmo ? 0 : Math.floor(tempo * 3) % 3; naRua(k, malha('trio' + l, (w, G) => trio3D(G, l)), k.lado); continue; } const m = k.onibus ? 3 : k.modelo, cor = k.onibus ? '#ffb61f' : m === 2 ? '#ffffff' : k.cor; naRua(k, malha('carro' + m + cor, (w, G) => carro3D(G, m, cor)), k.lado); }
-      for (const k of carga) if (visto.has(k.i)) { if (k.gari) { naRua(k, malha('gari', (w, G) => gari3D(G)), k.lado); continue; } const luz = !calmo && Math.floor(tempo * 2.5) % 2; naRua(k, k.socorro ? malha('socorro' + k.socorro + luz, w => pintarSocorro(w, 0, k.socorro, luz), true) : malha('caminhao' + k.item, w => pintarCaminhao(w, 0, k.item), true), k.lado); }
+      for (const k of carros) if (visto.has(k.i)) { deFrente(k, 0.75); if (k.onibus && enfeiteDe(c) === 'carnaval') { const l = calmo ? 0 : Math.floor(tempo * 3) % 3; naRua(k, malha('trio' + l, (w, G) => trio3D(G, l)), k.lado); continue; } const m = k.onibus ? 3 : k.modelo, cor = k.onibus ? '#ffb61f' : m === 2 ? '#ffffff' : k.cor; naRua(k, malha('carro' + m + cor, (w, G) => carro3D(G, m, cor)), k.lado); }
+      for (const k of carga) if (visto.has(k.i)) { deFrente(k, 0.85); if (k.gari) { naRua(k, malha('gari', (w, G) => gari3D(G)), k.lado); continue; } const luz = !calmo && Math.floor(tempo * 2.5) % 2; naRua(k, k.socorro ? malha('socorro' + k.socorro + luz, w => pintarSocorro(w, 0, k.socorro, luz), true) : malha('caminhao' + k.item, w => pintarCaminhao(w, 0, k.item), true), k.lado); }
     }
     for (const k of trens) if (visto.has(k.i)) naRua(k, malha('vagao' + k.tipo + k.item, w => pintarVagao(w, 0, k.tipo, k.item), true), 0, k.d === (k.t < 0.5 ? k.ent : k.sai) ? 0 : Math.PI);
     if (z > 0.7) for (const k of gente) if (visto.has(k.i)) { const via = c.cel[k.i], f = via && via.t === 'avenida' ? 0.445 : via && via.t === 'expressa' ? 0.475 : 0.42, passo = calmo ? 1 : Math.floor(tempo * 7 + k.fase) % 4, ch = !!extra.chuva && estacao !== 3; naRua(k, malha('gente' + k.tipo + passo + ch, (w, G) => pessoa3D(G, k.tipo, passo, ch)), k.lado * f); }
@@ -312,9 +323,9 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   if (V3.pisosNovos) { V3.pisosNovos = false; gl.activeTexture(gl.TEXTURE4); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
 
   // Uma remessa só para a placa com a posição de tudo
-  let total = (pisos.length + vidros.length) / 8 + fantasmas.length; for (const m of V3.usadas) total += m.fila.length / 8; if (!V3.inst || V3.inst.length < total * 8) V3.inst = new Float32Array(Math.ceil(total * 1.4 + 200) * 8); let em = 0;
+  let total = (pisos.length + vidros.length + feixes.length) / 8 + fantasmas.length; for (const m of V3.usadas) total += m.fila.length / 8; if (!V3.inst || V3.inst.length < total * 8) V3.inst = new Float32Array(Math.ceil(total * 1.4 + 200) * 8); let em = 0;
   const guardar = l => { V3.inst.set(l, em); const o = em * 4; em += l.length; return o; };
-  for (const m of V3.usadas) { m.n = m.fila.length / 8; m.em = guardar(m.fila); } const oPisos = guardar(pisos), oVidros = guardar(vidros); for (const f of fantasmas) f[3] = guardar([f[1], f[2], 0.6, 0, 1, 1, 0, 0]);
+  for (const m of V3.usadas) { m.n = m.fila.length / 8; m.em = guardar(m.fila); } const oPisos = guardar(pisos), oVidros = guardar(vidros), oFeixes = guardar(feixes); for (const f of fantasmas) f[3] = guardar([f[1], f[2], 0.6, 0, 1, 1, 0, 0]);
   gl.bindBuffer(gl.ARRAY_BUFFER, V3.bInst); gl.bufferData(gl.ARRAY_BUFFER, V3.inst.subarray(0, em), gl.DYNAMIC_DRAW);
   const ligar = o => { gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, o); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, o + 16); }, pecas = so => { for (const m of V3.usadas) { gl.bindVertexArray(m.vao); ligar(m.em); gl.drawArraysInstanced(gl.TRIANGLES, 0, so || z < 0.42 ? m.grandes || m.total : m.total, m.n); } };
 
@@ -341,8 +352,8 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE6); gl.generateMipmap(gl.TEXTURE_2D);
     }
   }
-  const brilha = !!rico && n > 0.12, neblina = c.chuva > c.dia && estacao !== 3; V3.brilhou = brilha; // de dia não há luz acesa: desenha direto na tela
-  if (brilha) prepararBrilho(V3.tela.width, V3.tela.height); gl.bindFramebuffer(gl.FRAMEBUFFER, brilha ? V3.brilho.fbo : null); gl.viewport(0, 0, V3.tela.width, V3.tela.height); gl.clearColor(...nevoa, brilha ? 0 : 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const ar = !!rico && qualidade > 1 ? forcaDoAr(extra.hora, c) : 0, brilha = !!rico && n > 0.12, neblina = c.chuva > c.dia && estacao !== 3; V3.brilhou = brilha; V3.arejou = ar; const aParte = brilha || ar > 0.03; // sem nenhum dos dois, desenha direto na tela
+  if (aParte) prepararBrilho(V3.tela.width, V3.tela.height); gl.bindFramebuffer(gl.FRAMEBUFFER, aParte ? V3.brilho.fbo : null); gl.viewport(0, 0, V3.tela.width, V3.tela.height); gl.clearColor(...nevoa, aParte ? 0 : 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   let u = usar(V3.pChao); gl.uniform3fv(u.uGrama, CORES_GRAMA[estacao].flat()); gl.uniform1f(u.uNeve, estacao === 3 ? 1 : 0); gl.uniform1f(u.uFlores, estacao === 0 ? 1 : 0); gl.uniform1f(u.uSujeira, c.sujeira || 0); gl.uniform3fv(u.uNevoa, nevoa); gl.uniform1f(u.uOnda, limitar(z * dpr, 0.3, 2) * (emTempestade(c) ? 1.7 : 1)); gl.uniform1f(u.uChuva, c.chuva > c.dia && estacao !== 3 ? 1 : 0); gl.bindVertexArray(V3.vChao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   usar(V3.pPiso); gl.bindVertexArray(V3.vQuad); if (pisos.length) { ligar(oPisos); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pisos.length / 8); }
   u = usar(V3.pMalha); gl.uniform1f(u.uAlfa, 1); gl.uniform3f(u.uTinta, 1, 1, 1); pecas(false);
@@ -350,7 +361,9 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   if (vidros.length) { usar(V3.pPiso); gl.bindVertexArray(V3.vQuad); ligar(oVidros); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, vidros.length / 8); }
   if (fantasmas.length) { u = usar(V3.pMalha); gl.uniform1f(u.uAlfa, 0.86); gl.uniform3f(u.uTinta, 1, 1, 1); gl.depthMask(true); for (const [m, , , o] of fantasmas) { gl.bindVertexArray(m.vao); ligar(o); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.total, 1); } }
-  gl.depthMask(true); gl.disable(gl.BLEND); if (brilha) somarBrilho(neblina ? 1.75 : 1.6, neblina ? 0.74 : 0.6); gl.bindVertexArray(null); for (const m of V3.usadas) m.fila.length = 0;
+  gl.depthMask(true); gl.disable(gl.BLEND); 
+  if (feixes.length) { u = usar(V3.pFeixe); gl.uniform1f(u.uForca, suave(n, 0.12, 0.7) * (neblina ? 1.5 : 1.1)); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false); gl.bindVertexArray(V3.vFeixe); ligar(oFeixes); gl.drawArraysInstanced(gl.TRIANGLES, 0, V3.nFeixe, feixes.length / 8); gl.depthMask(true); gl.disable(gl.BLEND); }
+  if (aParte) somarBrilho(brilha ? neblina ? 1.75 : 1.6 : 0, neblina ? 0.74 : 0.6, ar > 0.03 && (() => { const q = usar(V3.pVolume); gl.uniformMatrix4fv(q.uDesfaz, false, desfazerCamera(vp)); gl.uniform1f(q.uForca, ar); gl.uniform1f(q.uPosteForca, neblina ? 0.4 : 0.26); gl.uniform1i(q.uPassos, toque ? 7 : 14); })); gl.bindVertexArray(null); for (const m of V3.usadas) m.fila.length = 0;
   if (V3.quadro % 300 === 0 && V3.peso > (toque ? 40e6 : 110e6)) for (const [k, m] of V3.malhas) if (V3.quadro - m.uso > 400) descartar(k, m);
 
   // 3. Por cima: placas, balões, fumaça, chuva
@@ -365,7 +378,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
       if (p.obra) { if (z > 0.45 && esperando(c, p)) esperaDeCarga(g, px, py - 30 + (calmo ? 0 : Math.sin(tempo * 3 + i) * 1.5), p.obra.trem); else if (z > 0.55) { const f = andamento(c, p, fr); g.fillStyle = 'rgba(20,24,28,.75)'; g.fillRect(px - 16, py + 19, 32, 4); g.fillStyle = '#ffc02e'; g.fillRect(px - 15, py + 20, 30 * f, 2); } continue; }
       const pedido = pedidos.get(i), tp = TIPOS[p.t], alt = alturaDe(p); g.save(); g.translate(px, py); if (pedido) balaoDeSocorro(g, alt, pedido, tempo);
       for (const [x, y, h] of FUMACAS[p.t] || []) fumaca(g, P(x, y, h), tempo, i + x * 9); if (p.t === 'carvao') { fumaca(g, P(0.2, 0.22, 82), tempo, i); fumaca(g, P(0.5, 0.16, 82), tempo, i + 3); } if (p.t === 'ind' && p.n > 4) fumaca(g, P(0.42, 0.16, 58), tempo, i);
-      if (p.t === 'farol' && n > 0.3) { const f = tempo * 0.7, [q, w] = P(0.56, 0.5, 72); g.globalCompositeOperation = 'lighter'; for (const s of [0, Math.PI]) { const e = Math.cos(f + s), v = Math.sin(f + s) * 0.5, l = g.createLinearGradient(q, w, q + e * 190, w + v * 190); l.addColorStop(0, `rgba(255,240,190,${0.5 * n})`); l.addColorStop(1, 'rgba(255,240,190,0)'); g.fillStyle = l; g.beginPath(); g.moveTo(q, w); g.lineTo(q + e * 190 - v * 34, w + v * 190 + e * 17); g.lineTo(q + e * 190 + v * 34, w + v * 190 - e * 17); g.closePath(); g.fill(); } g.globalCompositeOperation = 'source-over'; }
+      if (p.t === 'farol' && n > 0.3 && toque && qualidade <= 1) { const f = tempo * 0.7, [q, w] = P(0.56, 0.5, 72); g.globalCompositeOperation = 'lighter'; for (const s of [0, Math.PI]) { const e = Math.cos(f + s), v = Math.sin(f + s) * 0.5, l = g.createLinearGradient(q, w, q + e * 190, w + v * 190); l.addColorStop(0, `rgba(255,240,190,${0.5 * n})`); l.addColorStop(1, 'rgba(255,240,190,0)'); g.fillStyle = l; g.beginPath(); g.moveTo(q, w); g.lineTo(q + e * 190 - v * 34, w + v * 190 + e * 17); g.lineTo(q + e * 190 + v * 34, w + v * 190 - e * 17); g.closePath(); g.fill(); } g.globalCompositeOperation = 'source-over'; }
       if (p.fogo) fogo(g, tempo, i); else if (!pedido && !(tp.zona && !p.n && a.rede[i] >= 0) && !(tp.semRede && !tp.transporte)) { const faz = tp.energia || tp.agua || p.t === 'ponto'; if (a.rede[i] < 0) aviso(g, alt, 'rua', tempo); else if (!faz && !a.energia[i]) aviso(g, alt, 'luz', tempo); else if (!faz && !a.agua[i]) aviso(g, alt, 'agua', tempo); else if (p.lx > 2) aviso(g, alt, 'lixo', tempo); }
       if (i === extra.selecao) { const y0 = -alt - 20 + (calmo ? 0 : Math.sin(tempo * 4) * 3); g.fillStyle = '#ffd02e'; g.beginPath(); g.moveTo(-8, y0 - 10); g.lineTo(8, y0 - 10); g.lineTo(0, y0); g.fill(); } g.restore();
     }
