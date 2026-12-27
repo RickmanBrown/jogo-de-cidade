@@ -98,7 +98,7 @@ function iniciar3D() {
   };
   const textura = (unid, alvo, ...filtros) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unid); gl.bindTexture(alvo, t); filtros.forEach((v, k) => gl.texParameteri(alvo, [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER, gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T][k], v)); return t; };
   try {
-    Object.assign(V3, { gl, tela, malhas: new Map(), pisos: new Map(), naPlaca: 0, pMalha: programa(VS_MALHA, FS_MALHA), pSombra: programa(VS_SOMBRA, FS_SOMBRA), pPiso: programa(VS_PISO, FS_PISO), pChao: programa(VS_CHAO, FS_CHAO), estacao: -1, mapaDe: '', lampDe: '', sombraEm: -1, solDe: '' });
+    Object.assign(V3, { gl, tela, malhas: new Map(), pisos: new Map(), naPlaca: 0, pMalha: programa(VS_MALHA, FS_MALHA), pSombra: programa(VS_SOMBRA, FS_SOMBRA), pPiso: programa(VS_PISO, FS_PISO), pChao: programa(VS_CHAO, FS_CHAO), pVerde: programa(VS_NATUREZA, FS_MALHA), pVerdeSombra: programa(VS_NATUREZA, FS_SOMBRA), verde: null, estacao: -1, mapaDe: '', lampDe: '', sombraEm: -1, solDe: '' });
   } catch (e) { console.warn('3D indisponível:', e.message); return false; }
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   // sombra do sol
@@ -130,7 +130,7 @@ function malha(chave, pintar, lados) {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 24, 12); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 24, 16); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.BYTE, true, 24, 20);
   for (const k of [4, 5]) { gl.enableVertexAttribArray(k); gl.vertexAttribDivisor(k, 1); } gl.bindVertexArray(null); V3.malhas.set(chave, m); return m;
 }
-function descartar(chave, m) { V3.gl.deleteVertexArray(m.vao); V3.gl.deleteBuffer(m.vbo); V3.peso -= m.total * 24; V3.malhas.delete(chave); }
+function descartar(chave, m) { V3.gl.deleteVertexArray(m.vao); if (m.verde) V3.gl.deleteVertexArray(m.verde); V3.gl.deleteBuffer(m.vbo); V3.peso -= m.total * 24; V3.malhas.delete(chave); }
 // Coloca um modelo na cena deste quadro. x e y são o centro, em quadros
 function por3D(m, x, y, z = 0, ang = 0, escala = 1, alto = 1, apagado = 0, claro = 0) { if (m) { if (!m.fila.length) V3.usadas.push(m); m.fila.push(x, y, z, ang, escala, alto, apagado, claro); } }
 const chavePredio = (t, n, v) => t + n + '.' + variante(t, n, v);
@@ -207,6 +207,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   // quadros à vista, com folga para torres e sombras que entram na tela
   const vx0 = camera.x - L / 2 / z - 90, vx1 = camera.x + L / 2 / z + 90, vy0 = camera.y - A / 2 / z - 70, vy1 = camera.y + A / 2 / z + 230, q4 = [[vx0, vy0], [vx1, vy0], [vx0, vy1], [vx1, vy1]].map(([x, y]) => noChao(x, y)), X0 = Math.max(0, Math.floor(Math.min(...q4.map(p => p[0])))), X1 = Math.min(T - 1, Math.ceil(Math.max(...q4.map(p => p[0])))), Y0 = Math.max(0, Math.floor(Math.min(...q4.map(p => p[1])))), Y1 = Math.min(T - 1, Math.ceil(Math.max(...q4.map(p => p[1]))));
   const vistos = [], pisos = [], vidros = []; for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const [px, py] = projetar(x + 0.5, y + 0.5); if (px > vx0 && px < vx1 && py > vy0 && py < vy1) vistos.push([idx(x, y), px, py, x, y]); }
+  { const xs = q4.map(p => p[0]), ys = q4.map(p => p[1]); semearNatureza(c, vistos, Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), vx0, vx1, vy0, vy1); }
   const cinza = camada ? 0.55 : 0, baixo = camada ? 0.16 : 1, noFrente = [];
   const pisoDe = (p, i) => { const mk = ehVia(p) ? mascaraVia(c, i) : 0, tr = ehTrilho(p), mt = tr ? mascaraTrilho(c, i) : 0, rua = ehVia(p); return piso((rua ? p.t + mk : '') + (tr ? 't' + mt : ''), w => { if (rua) pintarRua(w, mk, false, p.t); if (tr) pintarTrilho(w, mt, false, rua); }); };
   const corLosango = (x, y, cor, alfa, h = 0.9) => { const [r, s, u] = canais(cor); vidros.push(x, y, h, -1, r / 255, s / 255, u / 255, alfa); };
@@ -214,7 +215,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   for (const [i, px, py, x, y] of vistos) {
     const p = c.cel[i], cx = x + 0.5, cy = y + 0.5, agua = ehAgua(c.terreno[i]);
     if (camada) { const v = camada.f(c, a, i); if ((!agua || p) && v !== null) corLosango(x, y, corCamada(camada.cores, v), 0.82); }
-    if (!p) { if (c.terreno[i] === ARVORE) { const v = mata(i); por3D(malha('bosque' + v, w => pintarBosque(w, v)), cx, cy, 0, (i % 4) * 1.5708, 1, baixo, 0, cinza); } continue; }
+    if (!p) continue; // a vegetação dos quadros livres nasce na placa de vídeo (natureza.js)
     if (ehChao(p)) {
       pisos.push(x, y, 0, pisoDe(p, i), 1, 1, 1, 1); const mk = ehVia(p) ? mascaraVia(c, i) : mascaraTrilho(c, i);
       if (agua) por3D(malha('ponte' + mk, (w, G) => ponte3D(G, mk)), cx, cy); if (camada) continue;
@@ -247,9 +248,6 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
     for (const b of barcos) { const [dx, dy] = LADOS[b.d], x = b.i % T, y = (b.i - x) / T, cor = ['#e8483a', '#ffffff', '#2f7bd8', '#2fa866'][b.tipo]; por3D(malha('barco3' + b.tipo, (w, G) => barco3D(G, cor, b.tipo > 0)), x + 0.5 + dx * b.t, y + 0.5 + dy * b.t, calmo ? 0 : Math.sin(tempo * 1.7 + b.i) * 0.7, Math.atan2(dy, dx)); }
     for (const [k, vel] of [[0, 0.5], [1, 0.36]]) por3D(malha('navio3', (w, G) => navio3D(G)), T + 5 + k * 6, 110 - ((t * vel + k * 60) % 130), 0, -1.5708, 2.2);
     if (a.conta.aeroporto && !calmo) { const f = tempo % 40; if (f < 16) por3D(malha('aviao3', (w, G) => aviao3D(G)), -10 + f * 6.4, 34 + f * 1.5, 230, 0.23, 3.2); }
-    // Bosques fora do mapa
-    if (!V3.fora || V3.foraDe !== V3.mapaDe) { V3.foraDe = V3.mapaDe; V3.fora = []; const r = semente(9.1); for (let k = 0; k < 420; k++) { const x = -26 + r() * (T + 52), y = -26 + r() * (T + 52); if (x > -1 && x < T + 1 && y > -1 && y < T + 1) continue; let seco = true; for (const [u, v] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) if (ehAgua(c.terreno[preso(Math.round(x + u), Math.round(y + v))])) seco = false; if (seco) V3.fora.push([x, y, k % 4]); } }
-    for (const [x, y, v] of V3.fora) { const [px, py] = projetar(x, y); if (px > vx0 && px < vx1 && py > vy0 && py < vy1) por3D(malha('bosque' + v, w => pintarBosque(w, v)), x, y, 0, v, 1.3); }
   }
   // O que está prestes a ser construído aparece no lugar, já com o desenho certo
   const fantasmas = [], contornos = [];
@@ -271,7 +269,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   const [mx, my] = noChao(camera.x, camera.y + 20 / z), rv = limitar(Math.hypot(L / 2 / z, A / z) * 1.02 + 60, 200, 3600), alvoSol = [mx, my, rv].map(v => Math.round(v * 2)).join() + dir.map(v => v.toFixed(2)).join();
   if (alvoSol !== V3.solDe || V3.quadro % (qualidade > 1 ? 2 : 4) === 0) {
     V3.solDe = alvoSol; V3.paraSol = matrizDoSol(dir, mx, my, rv); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, V3.fbo); gl.viewport(0, 0, V3.lado, V3.lado); gl.clear(gl.DEPTH_BUFFER_BIT);
-    if (sol[0] + sol[1] > 0.1 && !camada) { gl.useProgram(V3.pSombra.p); gl.uniformMatrix4fv(V3.pSombra.u.uVP, false, V3.paraSol); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); pecas(true); gl.disable(gl.POLYGON_OFFSET_FILL); }
+    if (sol[0] + sol[1] > 0.1 && !camada) { gl.useProgram(V3.pSombra.p); gl.uniformMatrix4fv(V3.pSombra.u.uVP, false, V3.paraSol); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); pecas(true); gl.useProgram(V3.pVerdeSombra.p); gl.uniformMatrix4fv(V3.pVerdeSombra.u.uVP, false, V3.paraSol); desenharNatureza(V3.pVerdeSombra.u, c, t, z, camada, true); gl.disable(gl.POLYGON_OFFSET_FILL); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, V3.tSombra);
   }
   // 2. Cena
@@ -280,6 +278,7 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   let u = usar(V3.pChao); gl.uniform3fv(u.uGrama, CORES_GRAMA[estacao].flat()); gl.uniform1f(u.uNeve, estacao === 3 ? 1 : 0); gl.uniform1f(u.uFlores, estacao === 0 ? 1 : 0); gl.uniform1f(u.uSujeira, c.sujeira || 0); gl.uniform3fv(u.uNevoa, nevoa); gl.bindVertexArray(V3.vChao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   usar(V3.pPiso); gl.bindVertexArray(V3.vQuad); if (pisos.length) { ligar(oPisos); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pisos.length / 8); }
   u = usar(V3.pMalha); gl.uniform1f(u.uAlfa, 1); gl.uniform3f(u.uTinta, 1, 1, 1); pecas(false);
+  u = usar(V3.pVerde); gl.uniform1f(u.uAlfa, 1); gl.uniform3f(u.uTinta, 1, 1, 1); desenharNatureza(u, c, t, z, camada, false);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   if (vidros.length) { usar(V3.pPiso); gl.bindVertexArray(V3.vQuad); ligar(oVidros); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, vidros.length / 8); }
   if (fantasmas.length) { u = usar(V3.pMalha); gl.uniform1f(u.uAlfa, 0.86); gl.uniform3f(u.uTinta, 1, 1, 1); gl.depthMask(true); for (const [m, , , o] of fantasmas) { gl.bindVertexArray(m.vao); ligar(o); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.total, 1); } }

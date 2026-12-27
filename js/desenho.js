@@ -213,6 +213,7 @@ function medirAgua(c) {
 function amostra(campo, x, y) { const a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b; return (campo[preso(a, b)] * (1 - u) + campo[preso(a + 1, b)] * u) * (1 - v) + (campo[preso(a, b + 1)] * (1 - u) + campo[preso(a + 1, b + 1)] * u) * v; }
 // A água vem de uma máscara borrada: a margem fica curva e vai de areia a água funda
 function pintarAgua(g, c, x0, y0, l, a, lado) { // região em pontos do mundo; lado = pontos da máscara por quadro
+  if (!sal) medirAgua(c); // o 3D pode cair antes de o desenho plano ter medido a água
   const e = lado / LT, L = Math.round(l * e), A = Math.round(a * e), dentroDoMapa = x0 >= -MUNDO_L / 2 - 90 && x0 + l <= MUNDO_L / 2 + 90, lista = [];
   const por = (x, y) => { if (ehAgua(c.terreno[preso(x, y)])) lista.push(centroTela(x, y)); };
   if (dentroDoMapa) { const s0 = Math.floor(y0 / 16) - 3, s1 = Math.ceil((y0 + a) / 16) + 2, d0 = Math.floor(x0 / 32) - 2, d1 = Math.ceil((x0 + l) / 32) + 2; for (let s = s0; s <= s1; s++) for (let d = d0 + ((d0 + s) & 1); d <= d1; d += 2) por((s + d) / 2, (s - d) / 2); }
