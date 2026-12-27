@@ -4,7 +4,7 @@
 // Percorre o ar entre o chão e quem olha, medindo em cada passo quanto sol (ou luz de poste) chega ali
 const FS_VOLUME = `#version 300 es
 precision highp float; precision highp sampler2DShadow; in vec2 vUV; uniform highp sampler2D uFundo; uniform sampler2D uRuido, uLamp; uniform sampler2DShadow uSombra;
-uniform mat4 uDesfaz, uParaSol; uniform vec3 uOlho, uSol, uSolCor; uniform float uTempo, uNublado, uNoite, uForca, uPosteForca; uniform int uPassos; out vec4 cor;
+uniform mat4 uDesfaz, uParaSol; uniform vec3 uOlho, uSol, uSolCor; uniform float uTempo, uNublado, uNoite, uForca, uPosteForca, uPB; uniform int uPassos; out vec4 cor;
 void main() {
   float z = textureLod(uFundo, vUV, 0.).r; vec3 A = (uDesfaz * vec4(vec3(vUV, z) * 2. - 1., 1.)).xyz; const float TETO = 150.;
   float alto = max(TETO - max(A.z, 0.), 0.), passo = alto / uOlho.z / float(uPassos), d = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), sol = 0., poste = 0.;
@@ -16,7 +16,7 @@ void main() {
     float ceu = textureLod(uRuido, (p - uSol * (p.z / max(uSol.z, .2))).xy * .00009 + uTempo * vec2(.0016, .0007), 0.).r; luz *= .3 + 2.7 * fresta * smoothstep(.36, .6, ceu); // os raios vêm em grupos, onde o céu abre
     sol += luz * ar; poste += textureLod(uLamp, p.xy / ${(MX * TAM).toFixed(2)}, 0.).r * exp(-h / 20.) * ar;
   }
-  cor = vec4(uSolCor * sol * passo / 90. * uForca + vec3(1., .66, .3) * poste * passo / 40. * uPosteForca * uNoite, 1.);
+  cor = vec4(uSolCor * sol * passo / 90. * uForca + vec3(1., .66, .3) * poste * passo / 40. * uPosteForca * uNoite, 1.); cor.rgb = mix(cor.rgb, vec3(dot(cor.rgb, vec3(.3, .59, .11))), uPB);
 }`;
 
 // Feixes: cones de luz que somem com a distância e nas bordas
@@ -28,8 +28,8 @@ void main() { // aI: x, y, altura, giro; aJ: inclinação, comprimento, abertura
   gl_Position = uVP * vec4(aI.xyz * vec3(${MX}, ${MX}, ${MZ}) + d * aPos.x * aJ.y + r * mix(.06, 1., aPos.x) * aJ.z, 1.);
 }`;
 const FS_FEIXE = `#version 300 es
-precision highp float; in float vT, vBorda, vTom; uniform float uForca; out vec4 cor;
-void main() { float a = vBorda * vBorda * (1. - vT) * mix(1., .45, vT) * uForca * vTom; cor = vec4(vec3(1., .86, .58) * a, 0.); }`;
+precision highp float; in float vT, vBorda, vTom; uniform float uForca, uPB; out vec4 cor;
+void main() { float a = vBorda * vBorda * (1. - vT) * mix(1., .45, vT) * uForca * vTom; cor = vec4(mix(vec3(1., .86, .58), vec3(.87), uPB) * a, 0.); }`;
 
 function prepararFeixes() {
   const gl = V3.gl, p = [], N = 14; for (let k = 0; k < N; k++) { const a = k / N * Math.PI * 2, b = (k + 1) / N * Math.PI * 2, f = (t, q) => p.push(t, Math.cos(q), Math.sin(q)); f(0, a); f(1, a); f(1, b); f(0, a); f(1, b); f(0, b); }

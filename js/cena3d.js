@@ -17,7 +17,8 @@ float sombra(vec3 W, vec3 n) {
   vec4 q = uParaSol * vec4(W + n * 1.6 + uSol * 1.2, 1.); vec3 p = q.xyz * .5 + .5; if (p.x < .002 || p.y < .002 || p.x > .998 || p.y > .998 || p.z > 1.) return 1.;
   float s = 0.; for (int k = 0; k < 4; k++) s += texture(uSombra, vec3(p.xy + (vec2(k & 1, k >> 1) - .5) * uTexel * 1.3, p.z)); return s * .25;
 }
-${PBR_GLSL}`;
+${PBR_GLSL}
+${COR_GLSL}`;
 const VS_MALHA = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec4 aCor; layout(location=2) in vec4 aLuz; layout(location=3) in vec4 aN; layout(location=4) in vec4 aI; layout(location=5) in vec4 aJ;
 uniform mat4 uVP; out vec3 vW, vN; out vec3 vCor; out vec4 vLuz; out float vClaro; flat out float vMat;
@@ -30,7 +31,7 @@ ${LUZ_GLSL}
 in vec3 vW, vN; in vec3 vCor; in vec4 vLuz; in float vClaro; flat in float vMat; uniform float uAlfa; uniform vec3 uTinta; out vec4 cor;
 void main() {
   vec3 n = normalize(vN); vec3 c = material(vCor * mix(.74, 1., smoothstep(-2., 16., vW.z)), n, vW, vMat);
-  c = mix(c, vLuz.rgb * 1.12, vLuz.a * smoothstep(.15, .7, uNoite)); c = mix(c, vec3(.94, .95, .96), vClaro); cor = uAlfa < 1. ? vec4(mix(c, uTinta, .3), uAlfa) : vec4(c, vLuz.a * smoothstep(.15, .7, uNoite) * (1. - vClaro) * (vMat > 2.5 && vMat < 3.5 ? .26 : vMat > 12.5 && vMat < 13.5 ? 1. : .55)); // alfa = luz própria, para o brilho; janela brilha menos que lâmpada
+  c = mix(c, vLuz.rgb * 1.12, vLuz.a * smoothstep(.15, .7, uNoite)); c = mix(c, vec3(.94, .95, .96), vClaro); cor = uAlfa < 1. ? vec4(graduar(mix(c, uTinta, .3)), uAlfa) : vec4(graduar(c), vLuz.a * smoothstep(.15, .7, uNoite) * (1. - vClaro) * (vMat > 2.5 && vMat < 3.5 ? .26 : vMat > 12.5 && vMat < 13.5 ? 1. : .55)); // alfa = luz própria, para o brilho; janela brilha menos que lâmpada
 }`;
 const FS_REFLEXO = `#version 300 es
 precision highp float; in vec3 vW, vN, vCor; in vec4 vLuz; uniform vec3 uSol, uSolCor, uCeu, uSolo; uniform float uNoite; out vec4 cor;
@@ -51,9 +52,9 @@ ${LUZ_GLSL}
 in vec3 vW; in vec2 vUV; flat in float vCamada; in vec4 vJ; uniform sampler2DArray uPisos; out vec4 cor;
 void main() {
   if (vCamada >= 0.) { vec4 t = texture(uPisos, vec3(vUV, vCamada)); if (t.a < .4) discard; vec3 c = t.rgb / t.a; // asfalto, grama ou calçada, conforme a cor pintada
-    if (uRico > .5) { float l = dot(c, vec3(.3, .59, .11)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)); float m = c.g > c.r + .06 ? 9. : l < .4 && s < .12 ? 11. : 2.; vec4 q = texture(uMat, vec3(vW.xy / 28., m)); vec3 n = normalize(vec3((q.rg * 2. - 1.) * .8, 1.)); cor = vec4(pbr(c * mix(1., q.b * 2., .6), n, vec3(0., 0., 1.), vW, l > .75 ? .55 : q.a, 0., .04, 1.), 0.); }
-    else cor = vec4(iluminar(c, vec3(0., 0., 1.), vW), 0.); }
-  else if (vCamada < -1.5) { float o = texture(uRuido, vW.xy * .012 + uTempo * .05).r + texture(uRuido, vW.xy * .019 - uTempo * .04).r; cor = vec4(iluminar(mix(vJ.rgb, vec3(.92, .97, 1.), smoothstep(1.12, 1.3, o) * .6), vec3(0., 0., 1.), vW), vJ.a); }
+    if (uRico > .5) { float l = dot(c, vec3(.3, .59, .11)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)); float m = c.g > c.r + .06 ? 9. : l < .4 && s < .12 ? 11. : 2.; vec4 q = texture(uMat, vec3(vW.xy / 28., m)); vec3 n = normalize(vec3((q.rg * 2. - 1.) * .8, 1.)); cor = vec4(graduar(pbr(c * mix(1., q.b * 2., .6), n, vec3(0., 0., 1.), vW, l > .75 ? .55 : q.a, 0., .04, 1.)), 0.); }
+    else cor = vec4(graduar(iluminar(c, vec3(0., 0., 1.), vW)), 0.); }
+  else if (vCamada < -1.5) { float o = texture(uRuido, vW.xy * .012 + uTempo * .05).r + texture(uRuido, vW.xy * .019 - uTempo * .04).r; cor = vec4(graduar(iluminar(mix(vJ.rgb, vec3(.92, .97, 1.), smoothstep(1.12, 1.3, o) * .6), vec3(0., 0., 1.), vW)), vJ.a); }
   else cor = vJ;
 }`;
 // ---------- Brilho (bloom) ----------
@@ -107,7 +108,7 @@ void main() {
   } else if (uRico > .5) { // relevo da grama e da areia
     vec4 q = texture(uMat, vec3(vW.xy / 34., 9.)), p = texture(uMat, vec3(vW.xy / 36., 10.)); float a = smoothstep(faixa - .05, faixa + .04, m); q = mix(q, p, a); float neve = uNeve * .7; vec3 n = normalize(vec3((q.rg * 2. - 1.) * (1. - neve), 1.)); c *= 1. - uNeve * (1. - a) * vec3(.27, .22, .15) * (.55 + .75 * texture(uRuido, vW.xy * .0009).r); luz = pbr(c * mix(1., q.b * 2., .5 * (1. - neve)), n, vec3(0., 0., 1.), vW, mix(q.a, .6, neve), 0., .03, 1.);
   } else luz = iluminar(c, vec3(0., 0., 1.), vW);
-  float longe = max(max(-T.x, T.x - ${TAM}.), max(-T.y, T.y - ${TAM}.)); cor = vec4(mix(luz, uNevoa, smoothstep(12., 85., longe)), acesa);
+  float longe = max(max(-T.x, T.x - ${TAM}.), max(-T.y, T.y - ${TAM}.)); cor = vec4(graduar(mix(luz, uNevoa, smoothstep(12., 85., longe))), acesa);
 }`;
 
 const V3 = { ok: false, malhas: new Map(), peso: 0 };
@@ -340,10 +341,11 @@ function desenharCena3D(canvas, c, a, tempo, extra) {
   // 2. Cena
   // Chão molhado: encharca em meio minuto de chuva e seca devagar
   { const q = !camada && c.chuva > c.dia && estacao !== 3 ? 1 : 0, dt = limitar(tempo - (V3.molhouEm ?? tempo), 0, 0.2); V3.molhouEm = tempo; V3.molhado = primeira ? q : limitar((V3.molhado || 0) + (q ? dt / 25 : -dt / 45), 0, 1); }
+  const cores = camada ? null : corDoMomento(extra.hora, c, n, c.chuva > c.dia && estacao !== 3);
   const olho = [(cosG + senG) * 0.612, (cosG - senG) * 0.612, 0.5], rico = camada || (toque && qualidade <= 1) ? 0 : 1; // para onde fica quem olha
   const vp = matrizDaCamera(L, A), nevoa = mistura3(NEVOA_3D[estacao], [0.09, 0.12, 0.24], n * 0.92);
   const refletir = V3.refletia = !!rico && (V3.molhado > 0.02 || vistos.some(v => ehAgua(c.terreno[v[0]]))); // só quando há onde refletir
-  const usar = ({ p, u }) => { gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniformMatrix4fv(u.uParaSol, false, V3.paraSol); gl.uniform3fv(u.uSol, dir); gl.uniform3fv(u.uSolCor, sol); gl.uniform3fv(u.uCeu, ceu); gl.uniform3fv(u.uSolo, solo); gl.uniform1f(u.uNoite, n); gl.uniform1f(u.uTempo, t % 3000); gl.uniform1f(u.uNublado, camada || calmo ? 0 : 0.3); gl.uniform1f(u.uTexel, 1 / V3.lado); gl.uniform3fv(u.uOlho, olho); gl.uniform1f(u.uMolhado, V3.molhado * 0.9); gl.uniform1f(u.uRico, rico); if (u.uEsp) gl.uniform3f(u.uEsp, 1 / V3.tela.width, 1 / V3.tela.height, refletir ? 1 : 0); return u; };
+  const usar = ({ p, u }) => { gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniformMatrix4fv(u.uParaSol, false, V3.paraSol); gl.uniform3fv(u.uSol, dir); gl.uniform3fv(u.uSolCor, sol); gl.uniform3fv(u.uCeu, ceu); gl.uniform3fv(u.uSolo, solo); gl.uniform1f(u.uNoite, n); gl.uniform1f(u.uTempo, t % 3000); gl.uniform1f(u.uNublado, camada || calmo ? 0 : 0.3); gl.uniform1f(u.uTexel, 1 / V3.lado); gl.uniform3fv(u.uOlho, olho); gl.uniform1f(u.uMolhado, V3.molhado * 0.9); gl.uniform1f(u.uRico, rico); aplicarCor(u, cores); if (u.uPB) gl.uniform1f(u.uPB, estiloCor === 'pb' ? 1 : 0); if (u.uEsp) gl.uniform3f(u.uEsp, 1 / V3.tela.width, 1 / V3.tela.height, refletir ? 1 : 0); return u; };
   if (refletir) {
     const e = toque ? 0.4 : qualidade > 1 ? 0.5 : 0.35; prepararEspelho(V3.tela.width * e, V3.tela.height * e); const vista = vp.join();
     if (vista !== V3.espDe || V3.quadro % 2 === 0) { // vista parada: basta refazer um quadro sim, um não
@@ -398,6 +400,7 @@ function obra3D(c, p, i, x, y, t, fr, a) {
 
 // Liga o 3D no lugar do desenho plano
 if (iniciar3D()) {
+  document.getElementById('cores').hidden = false; mostrarEstilosCor();
   const plana = desenharCena; desenharCena = (...q) => V3.ok ? desenharCena3D(...q) : plana(...q);
   acertar = (c, px, py, cv) => { const [wx, wy] = telaParaMundo(px, py, cv); for (let z = 320; z > 3; z -= 4) { const [x, y] = noChao(wx, wy + z), u = Math.floor(x), v = Math.floor(y); if (!dentro(u, v)) continue; const p = c.cel[idx(u, v)], fx = x - u, fy = y - v; if (p && !ehChao(p) && alturaDe(p) >= z && fx > 0.1 && fx < 0.9 && fy > 0.1 && fy < 0.9) return [u, v]; } return telaParaMapa(px, py, cv); };
 }
