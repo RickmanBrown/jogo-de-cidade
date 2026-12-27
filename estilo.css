@@ -114,7 +114,7 @@ dialog h2 { font: 700 25px/1.1 var(--placa); margin: 0 0 10px; } dialog h2:focus
 }
 /* Celular deitado */
 @media (max-height: 520px) {
-  #topo { top: calc(6px + var(--t)); flex-wrap: nowrap; gap: 6px; } .placa:not(.grande) { padding: 4px 12px; max-width: 130px; } .placa:not(.grande) b { font-size: 16px; } .numeros { order: 0; width: auto; } .dado { padding: 4px 9px; min-width: 0; } .dado i, .medidor { display: none; } .dado b { font-size: 15px; } .tempo { padding: 3px 6px; gap: 6px; } #hora { font-size: 16px; } #velocidades button { width: 30px; height: 36px; }
+  #topo { top: calc(6px + var(--t)); flex-wrap: nowrap; gap: 6px; } .placa:not(.grande) { padding: 4px 12px; max-width: 130px; } .placa:not(.grande) b { font-size: 16px; } .placa:not(.grande) small { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .numeros { order: 0; width: auto; } .dado { padding: 4px 9px; min-width: 0; } .dado i, .medidor { display: none; } .dado b { font-size: 15px; } .tempo { padding: 3px 6px; gap: 6px; } #hora { font-size: 16px; } #velocidades button { width: 30px; height: 36px; }
   #missoes, #lado, #camadas, #mensagens { top: calc(62px + var(--t)); } #mais, #menos { display: none; } #mensagens { left: 62%; } #ficha { top: calc(62px + var(--t)); bottom: auto; max-height: calc(100dvh - 160px); left: auto; right: calc(64px + var(--d)); width: 270px; }
   #corpoMissoes { max-height: 34vh; }
   #capa { aspect-ratio: 960/200; object-fit: cover; }

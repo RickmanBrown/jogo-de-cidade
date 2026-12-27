@@ -1,7 +1,7 @@
 // Materiais físicos (PBR). Cada um tem relevo, brilho e aspereza próprios, gerados aqui mesmo, sem
 // baixar imagem nenhuma. Cada ponto da textura guarda: inclinação em x e y, tom e aspereza.
 
-const LISO = 8, SEM_TEXTURA = 15; // pintura lisa dos veículos; gente e capim
+const LISO = 8, SEM_TEXTURA = 15, LAMPADA = 13; // pintura lisa dos veículos; gente e capim
 const MATERIAIS = ['reboco', 'tijolo', 'concreto', 'vidro', 'metal', 'madeira', 'telha', 'folhagem', 'pintura', 'grama', 'areia', 'asfalto'];
 // Tamanho da repetição no mundo, força do relevo, contraste do tom e reflexo de frente
 const FICHA_PBR = [[30, 0.5, 0.5, 0.04], [15, 1, 0.85, 0.04], [42, 0.7, 0.42, 0.04], [60, 0.5, 0, 0.28], [18, 0.45, 0.5, 0.4], [17, 0.9, 0.9, 0.04], [14, 1, 0.8, 0.05], [15, 1, 0.75, 0.04], [30, 0, 0, 0.09], [34, 0.9, 0.5, 0.03], [36, 0.8, 0.45, 0.03], [26, 0.9, 0.6, 0.04]];

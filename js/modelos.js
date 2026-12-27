@@ -151,7 +151,7 @@ class Gravador {
     const ordem = [...this.faces.filter(f => !f.miudo), ...this.faces.filter(f => f.miudo)], conta = l => l.reduce((s, f) => s + (f.p.length - 2) * 3, 0), total = conta(ordem), buf = new ArrayBuffer(total * 24), F = new Float32Array(buf), B = new Uint8Array(buf), I = new Int8Array(buf); let v = 0;
     for (const f of ordem) for (let k = 1; k + 1 < f.p.length; k++) for (const q of [0, k, k + 1]) {
       const p = f.p[q], n = Array.isArray(f.n[0]) ? f.n[q] : f.n, o = v * 24; F[v * 6] = p[0] - 0.5; F[v * 6 + 1] = p[1] - 0.5; F[v * 6 + 2] = p[2];
-      for (let j = 0; j < 3; j++) { B[o + 12 + j] = limitar(f.c[j], 0, 255); I[o + 20 + j] = limitar(Math.round(n[j] * 127), -127, 127); if (f.l) B[o + 16 + j] = f.l[j]; } B[o + 15] = f.mat ?? 15; B[o + 19] = f.l ? 255 : 0; v++;
+      for (let j = 0; j < 3; j++) { B[o + 12 + j] = limitar(f.c[j], 0, 255); I[o + 20 + j] = limitar(Math.round(n[j] * 127), -127, 127); if (f.l) B[o + 16 + j] = f.l[j]; } B[o + 15] = f.l && f.l[0] === 255 && f.l[1] === 243 && f.l[2] === 201 ? LAMPADA : f.mat ?? 15; B[o + 19] = f.l ? 255 : 0; v++;
     }
     return { dados: buf, total, grandes: conta(this.faces.filter(f => !f.miudo)) };
   }
