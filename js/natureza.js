@@ -6,10 +6,11 @@ const VS_NATUREZA = `#version 300 es
 precision highp float; precision highp int;
 layout(location=0) in vec3 aPos; layout(location=1) in vec4 aCor; layout(location=3) in vec4 aN; layout(location=4) in vec4 aT; // aT: x, y, tipo do quadro, lado
 uniform mat4 uVP; uniform sampler2D uMapa, uRuido; uniform vec3 uGrama[3], uTons[4]; uniform ivec4 uVaga; uniform vec4 uTam; uniform int uTipo, uPorQuadro; uniform float uChance, uCresce, uAlto, uCinza, uTempo, uVento, uNeve;
-out vec3 vW, vN; out vec3 vCor; out vec4 vLuz; out float vClaro;
+out vec3 vW, vN; out vec3 vCor; out vec4 vLuz; out float vClaro; flat out float vMat;
 float r(vec2 p) { return textureLod(uRuido, p, 0.).r; }
 uvec3 sorteio(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }
 void main() {
+  vMat = uTipo == 0 || uTipo == 1 || uTipo == 4 ? aCor.a * 255. : 15.;
   // Quem é esta planta: o quadro e a vaga dentro dele. O sorteio dá sempre o mesmo resultado no mesmo lugar
   int vaga = (gl_InstanceID % uPorQuadro) * uVaga.z + uVaga.w; uvec3 s = sorteio(uvec3(ivec3(ivec2(aT.xy) + 512, vaga * 8 + uTipo)));
   vec3 a = vec3(s & 65535u) / 65535., b = vec3(s >> 16u) / 65535.;
